@@ -17,10 +17,10 @@ Register map: [`docs/REGISTER_MAP.md`](docs/REGISTER_MAP.md). IFeel control desi
 [`docs/IFEEL_DESIGN.md`](docs/IFEEL_DESIGN.md). Wiring: [`docs/WIRING.md`](docs/WIRING.md).
 
 <p align="center">
-  <img src="docs/images/dashboard.jpg"
-       alt="Home Assistant's thermostat card for the AC, with IFeel control and the room sensor below it" width="380">
+  <img src="docs/images/thermostat.jpg"
+       alt="Home Assistant's thermostat dialog for the AC: current temperature, setpoint, mode and fan speed" width="380">
   <br>
-  <em>An example card: Home Assistant's thermostat card, with IFeel control and the room sensor (Mushroom cards).</em>
+  <em>The AC in Home Assistant's thermostat dialog.</em>
 </p>
 
 ## What this fork changes
@@ -123,7 +123,7 @@ If you try another board, please report how it went (see "Reporting a problem").
 
 <p align="center">
   <img src="docs/images/device_page.jpg"
-       alt="The device page: device info, controls, the IFeel control status and the diagnostic entities" width="560">
+       alt="The device page: device info with the Electra icon, controls, the IFeel control status and the diagnostic entities" width="640">
   <br>
   <em>The device page (serial numbers replaced by examples).</em>
 </p>

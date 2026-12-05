@@ -4,6 +4,7 @@
 
 * Manifest category `climate.heat_pumps_air_conditioning`.
 * HACS and hassfest validation on every push, for the Home Assistant Marketplace catalog.
+* New README screenshots of the fork (thermostat dialog and device page).
 
 ## 1.0.0 (Electra AC over serial, the fork)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+* Manifest category `climate.heat_pumps_air_conditioning`.
+* HACS and hassfest validation on every push, for the Home Assistant Marketplace catalog.
+
 ## 1.0.0 (Electra AC over serial, the fork)
 
 First release of the fork of [shaysudm/ha-electra-gemini-modbus](https://github.com/shaysudm/ha-electra-gemini-modbus)

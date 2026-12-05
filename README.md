@@ -314,8 +314,9 @@ release for 2026.11 is out.
 ## Disclaimer
 
 This is an independent, unofficial project. It is not affiliated with, authorised, endorsed or supported by Electra,
-Airwell, Elfin / Hi-Flying, Home Assistant or Nabu Casa, nor with the original project it is forked from. Product names and trademarks belong to their respective owners
-and are used only to describe what the integration works with.
+Airwell, Elfin / Hi-Flying, Home Assistant or Nabu Casa, nor with the original project it is forked from. Product names, logos and trademarks belong to their respective owners
+and are used only to describe what the integration works with (the integration's icon and logo are Electra's, from
+Home Assistant's brands repository; see `LICENSES/LicenseRef-Electra-Trademark.txt`).
 
 The integration controls an air conditioner through registers that are not publicly documented and were worked out by
 testing a single unit. It may behave differently, or not work at all, on other units, models or firmware versions.

@@ -5,3 +5,11 @@ version = 1
 path = ["**/*.json", "**/*.md", "**/*.xml", "**/*.jpg", "**/*.png", "**/*.yml", "REUSE.toml", ".gitignore", "pytest.ini"]
 SPDX-FileCopyrightText = ["2026 shaysudm", "2026 Alexa-RR"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Electra's logo and emblem (from Home Assistant's brands repository), used only to identify the product the
+# integration works with. Not covered by the AGPL.
+[[annotations]]
+path = ["custom_components/electra_ac_serial/brand/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Electra Consumer Products"
+SPDX-License-Identifier = "LicenseRef-Electra-Trademark"

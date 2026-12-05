@@ -2,13 +2,68 @@
   "config": {
     "step": {
       "user": {
-        "title": "Electra GEMINI AC (Modbus)",
-        "description": "Connect to the Elfin EW11 gateway (Modbus TCP) of the air conditioner.\n\nUnofficial integration, provided as is, without any warranty. Use at your own risk.",
-        "data": {
-          "host": "EW11 IP address",
-          "port": "Port",
-          "name": "Name"
+        "title": "Electra AC over serial",
+        "description": "How is the air conditioner's Modbus port connected to Home Assistant?\n\nUnofficial integration, provided as is, without any warranty. Use at your own risk.",
+        "menu_options": {
+          "serial": "Serial port (USB RS-485 adapter, ESPHome, or a socket:// bridge)",
+          "network": "Network gateway (Modbus TCP, or RTU over TCP)"
         }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "How is the air conditioner connected now? The new connection is checked first; the integration then reconnects (IFeel is handed back through the old connection first).",
+        "menu_options": {
+          "serial": "Serial port",
+          "network": "Network gateway"
+        }
+      },
+      "serial": {
+        "title": "Serial port",
+        "description": "Choose the port the AC is wired to (Modbus RTU).",
+        "data": {
+          "device": "Serial port",
+          "name": "Name"
+        },
+        "data_description": {
+          "device": "The serial port the AC's Modbus line is on: a USB RS-485 adapter, an ESPHome serial proxy, or (Enter manually) a socket://host:port URL for a transparent Wi-Fi or Ethernet bridge such as an Elfin EW11 or EW41B on its factory settings.",
+          "name": "The name of the AC's device in Home Assistant."
+        },
+        "sections": {
+          "line": {
+            "name": "Line settings",
+            "description": "The AC's Modbus port runs at 8 data bits, no parity and 1 stop bit; only the speed can be changed on the unit.",
+            "data": {
+              "baudrate": "Speed (baud)"
+            },
+            "data_description": {
+              "baudrate": "9600 unless the unit was set otherwise. For a socket:// bridge this is the bridge's own setting, made in its web page."
+            }
+          }
+        }
+      },
+      "network": {
+        "title": "Network gateway",
+        "description": "The gateway or bridge on the AC's Modbus port.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "framer": "Protocol",
+          "name": "Name"
+        },
+        "data_description": {
+          "host": "The IP address or host name of the gateway or bridge.",
+          "port": "Its TCP port (8899 on Elfin adapters).",
+          "framer": "\"Modbus TCP\" when the gateway converts to Modbus RTU itself (an Elfin set to the \"Modbus\" protocol). \"Modbus RTU over TCP\" for a transparent bridge (an Elfin on its factory \"None\" protocol).",
+          "name": "The name of the AC's device in Home Assistant."
+        }
+      },
+      "troubleshoot_serial": {
+        "title": "The air conditioner does not answer",
+        "description": "The serial port opened, but the air conditioner did not answer. Check that:\n\n- the RS-485 wires go to the AC's Modbus terminals, A to A and B to B (try swapping them);\n- the speed matches the unit (9600 baud unless it was changed);\n- nothing else is using the port;\n- for a socket:// bridge: its serial settings are 9600 8N1 and its protocol is \"None\" (transparent).\n\nSubmit to go back to the form and try again."
+      },
+      "troubleshoot_network": {
+        "title": "The air conditioner does not answer",
+        "description": "The gateway accepted the connection, but the air conditioner did not answer. Check that:\n\n- the protocol matches the gateway: \"Modbus TCP\" for an Elfin set to \"Modbus\", \"Modbus RTU over TCP\" for one on \"None\";\n- the gateway's serial settings are 9600 8N1;\n- the RS-485 wires go to the AC's Modbus terminals, A to A and B to B (try swapping them).\n\nSubmit to go back to the form and try again."
       },
       "sensors": {
         "title": "IFeel room sensors",
@@ -20,24 +75,17 @@
       "no_slave1": {
         "title": "IFeel control not available",
         "description": "The connection works, but the air conditioner's internal status cells (Modbus unit 1) could not be read, or do not look as expected. Without them IFeel control is not available, and the compressor and coil entities stay unavailable; the rest of the integration works.\n\nIFeel control can be allowed manually in the integration's options (section \"Not recommended\", \"Allow IFeel control without coil protection\"). This is not recommended: it turns off the indoor coil protection and other safety checks, at your own risk.\n\nSubmit to finish the setup."
-      },
-      "reconfigure": {
-        "title": "Change the connection",
-        "description": "The address and port of the Elfin EW11 gateway. The new connection is checked first; the integration then reconnects (IFeel is handed back through the old connection first).",
-        "data": {
-          "host": "EW11 IP address",
-          "port": "Port"
-        }
       }
     },
     "error": {
-      "cannot_connect": "Cannot reach the AC through the gateway.",
+      "cannot_connect": "Cannot open the serial port or reach the gateway.",
       "invalid_response": "The device answered, but not like an Electra GEMINI unit.",
-      "already_configured": "This gateway is already configured."
+      "port_in_use": "This port or gateway is already in use by another integration with different settings.",
+      "unknown": "Unexpected error, see the logs."
     },
     "abort": {
-      "already_configured": "This gateway is already configured.",
-      "reconfigure_successful": "The connection was changed."
+      "already_configured": "This air conditioner is already configured.",
+      "wrong_device": "A different air conditioner answered on this connection (its controller board serial number does not match)."
     }
   },
   "options": {
@@ -107,6 +155,12 @@
         "6": "6 minutes",
         "7": "7 minutes",
         "8": "8 minutes"
+      }
+    },
+    "framer": {
+      "options": {
+        "socket": "Modbus TCP (the gateway converts)",
+        "rtu": "Modbus RTU over TCP (transparent bridge)"
       }
     }
   },
@@ -231,6 +285,9 @@
     },
     "in_auto": {
       "message": "The AC is in Auto (set at the remote): choose Cool, Heat, Dry, Fan or Off first."
+    },
+    "port_in_use": {
+      "message": "The connection {error} is already in use by another integration with different settings."
     }
   }
 }

@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The integration inside a test Home Assistant, talking to the simulator over TCP."""
 import pytest
@@ -8,6 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from conftest import entry_data
 from custom_components.electra_ac_serial import coordinator as coordinator_module
 from custom_components.electra_ac_serial.const import DOMAIN
 
@@ -21,17 +23,8 @@ def fast_writes(monkeypatch):
 
 
 @pytest.fixture
-def _defaults(monkeypatch):
-    # The client's reconnect wait after a timeout is 2 s by default, too slow for tests
-    from custom_components.electra_ac_serial import modbus
-
-    original = modbus.ModbusTcpClient.__init__
-
-    def init(self, *a, **k):
-        k.update(timeout=0.3, reconnect_wait=0.1)
-        original(self, *a, **k)
-
-    monkeypatch.setattr(modbus.ModbusTcpClient, "__init__", init)
+def _defaults(fast_link):
+    """The request timeout is 3 s by default, too slow for tests."""
 
 
 @pytest.fixture
@@ -40,7 +33,7 @@ async def setup(hass: HomeAssistant, sim, _defaults):
         domain=DOMAIN,
         title="AC Modbus",
         # "unit_id" is what the first version stored; it must be ignored now (the unit ID is fixed at 160)
-        data={"host": "127.0.0.1", "port": sim.port, "unit_id": 5},
+        data=entry_data(sim),
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

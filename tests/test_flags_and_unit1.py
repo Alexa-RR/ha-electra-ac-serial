@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Shabbat/sleep switches, timer/IFeel sensors, and a unit 1 that is missing or laid out differently."""
 import asyncio
@@ -6,6 +7,7 @@ import asyncio
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 
+from conftest import entry_data
 from custom_components.electra_ac_serial import coordinator as coordinator_module
 from test_integration import CLIMATE, _defaults, fast_writes, setup, state  # noqa: F401 - fixtures
 
@@ -180,7 +182,7 @@ async def test_unit1_missing_at_startup(hass, sim, _defaults):
     from custom_components.electra_ac_serial.const import DOMAIN
 
     sim.internal_error = 2
-    entry = MockConfigEntry(domain=DOMAIN, title="AC Modbus", data={"host": "127.0.0.1", "port": sim.port})
+    entry = MockConfigEntry(domain=DOMAIN, title="AC Modbus", data=entry_data(sim))
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

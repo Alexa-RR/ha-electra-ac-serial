@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """IFeel control inside a test Home Assistant, talking to the simulator over TCP: entities, writes, restore, reload,
 notifications and the debug log. The control rules themselves are tested on a virtual clock in test_ifeel.py."""
@@ -10,6 +11,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from conftest import entry_data
 from custom_components.electra_ac_serial import coordinator as coordinator_module
 from custom_components.electra_ac_serial import ifeel
 from custom_components.electra_ac_serial.const import DOMAIN
@@ -44,7 +46,7 @@ def bedroom(hass, value="25.2", unit="°C"):
 
 async def add_entry(hass, sim, options=None):
     entry = MockConfigEntry(
-        domain=DOMAIN, title="AC Modbus", data={"host": "127.0.0.1", "port": sim.port}, options=options or OPTIONS
+        domain=DOMAIN, title="AC Modbus", data=entry_data(sim), options=options or OPTIONS
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -398,7 +400,7 @@ async def test_a_connection_change_hands_back_through_the_old_connection(hass, s
     entry = await add_entry(hass, sim)
     await switch(hass, "turn_on")
     n = len(sim.writes)
-    hass.config_entries.async_update_entry(entry, data={"host": "localhost", "port": sim.port})
+    hass.config_entries.async_update_entry(entry, data=entry_data(sim, "localhost"))
     await hass.async_block_till_done()
     after = [(w.address, w.values) for w in sim.writes[n:]]
     assert after[:2] == [(0x3307, [16]), (0x3306, [0])]  # handed back before the reload

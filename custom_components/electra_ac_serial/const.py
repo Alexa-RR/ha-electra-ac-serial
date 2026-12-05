@@ -1,19 +1,32 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Constants for the Electra GEMINI AC (Modbus) integration."""
+"""Constants for the Electra AC over serial integration."""
 from __future__ import annotations
 
 DOMAIN = "electra_ac_serial"
 
+# The connection (config entry data), see modbus.link_params:
+#   {"type": "serial", "device": <port URL>, "baudrate": 9600}
+#   {"type": "network", "host": ..., "port": 8899, "framer": "socket" (Modbus TCP gateway) | "rtu" (transparent bridge)}
+# "device" is Home Assistant's key for a serial port, so the Serial panel (Settings > Connectivity > Serial) shows which
+# entry uses the port.
+CONF_TYPE = "type"
+CONF_DEVICE = "device"
+CONF_BAUDRATE = "baudrate"
+CONF_FRAMER = "framer"
+DEFAULT_BAUDRATE = 9600
+BAUDRATES = ("2400", "4800", "9600", "19200", "38400")
+DEFAULT_NETWORK_PORT = 8899  # the Elfin EW11 / EW41B TCP server
+
 CONF_SCAN_INTERVAL = "scan_interval"
 
 DEFAULT_NAME = "AC"
-DEFAULT_PORT = 8899
 DEFAULT_SCAN_INTERVAL = 10  # seconds
 MIN_SCAN_INTERVAL = 5
 MAX_SCAN_INTERVAL = 300
 
-CONTROL_UNIT_ID = 160  # 0xA0: control and status registers; fixed, not configurable
+CONTROL_UNIT_ID = 160  # 0xA0: control and status registers (the board's DIP switches fix it)
 INTERNAL_UNIT_ID = 1  # the "slave 1" unit with the internal status cells (read only)
 
 MIN_WRITE_INTERVAL = 2.0  # seconds between two writes to the AC

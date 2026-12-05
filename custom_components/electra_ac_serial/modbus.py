@@ -1,34 +1,55 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Minimal asyncio Modbus TCP (MBAP) client for the Elfin EW11 gateway.
+"""The AC's two Modbus units on one link, with the write allow-list.
 
-Only what the integration needs: function codes 3, 6 and 16. One connection, one lock, so requests never interleave.
-Behaviour that comes from testing the real unit (see docs/REGISTER_MAP.md, "Read block behaviour"):
+The link itself is Home Assistant's: in the integration the units come from ``modbus.async_get_unit`` (a connection
+shared with any other integration using the same port or gateway), built on the ``modbus-connection`` library. It
+reaches the AC through:
 
-* at most 22 registers per read (more gets no reply at all, i.e. a timeout);
-* after a request gets no reply, wait about 2 s before reconnecting, otherwise a late reply
-  can be matched to the next request;
-* the EW11 accepts at most 3 TCP clients, so this client keeps exactly one connection.
+* a serial port, framed as Modbus RTU: a USB RS-485 adapter, an ESPHome serial proxy, or any URL Home Assistant's
+  serial port picker offers (``socket://host:port`` for a transparent Wi-Fi/Ethernet bridge, e.g. an Elfin
+  EW11/EW41B on its factory settings);
+* a Modbus TCP gateway (an Elfin set to its "Modbus" protocol), or a transparent bridge given by host and port.
 
-Writes are restricted to an allow-list (check_write): mode, fan, setpoint, the Shabbat and sleep flags and the IFeel
-registers (safety: nothing else is ever written).
+This module only adds what the AC needs on top (docs/REGISTER_MAP.md, "Read block behaviour"):
+
+* at most 22 registers per read (more gets no reply at all, i.e. a timeout), refused before sending;
+* writes restricted to an allow-list (check_write): mode, fan, setpoint, the Shabbat and sleep flags and the IFeel
+  registers (safety: nothing else is ever written);
+* the library's errors mapped to this module's, which the coordinator and IFeel control are written against.
+
+The library does not retry a request (no duplicate writes), serialises requests on the link and keeps late replies
+from being matched to the next request.
 """
 from __future__ import annotations
 
-import asyncio
 import logging
-import struct
-import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Any, Literal
+
+from modbus_connection import (
+    ModbusConnectionError as LinkConnectionError,
+    ModbusError as LinkError,
+    ModbusExceptionError as LinkExceptionError,
+    ModbusSerialParams,
+    ModbusTcpParams,
+    ModbusTimeoutError as LinkTimeoutError,
+    ModbusUnit,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 MAX_READ_COUNT = 22
 MAX_WRITE_COUNT = 3
 
-FC_READ_HOLDING = 3
-FC_WRITE_SINGLE = 6
-FC_WRITE_MULTIPLE = 16
+REQUEST_TIMEOUT = 3.0  # seconds; IFeel control reads the status block every second and needs one at least every 2 s
+
+TYPE_SERIAL = "serial"  # a serial port (any URL the serial port picker offers), Modbus RTU
+TYPE_NETWORK = "network"  # host and port: a Modbus TCP gateway or a transparent bridge
+FRAMER_TCP = "socket"  # Modbus TCP (MBAP): the gateway converts to RTU itself
+FRAMER_RTU = "rtu"  # RTU frames carried over TCP by a transparent bridge
+type Framer = Literal["socket", "rtu"]
 
 # Writes are only ever allowed to the control unit, and only to: mode, fan and setpoint (0x3300-0x3302, one or several
 # in one request), the Shabbat (0x330B) and sleep (0x3312) flags (one register, value 0 or 0x0A only), the IFeel flag
@@ -58,6 +79,19 @@ def check_write(write_unit: int, unit: int, address: int, values: list[int]) -> 
         raise ValueError(f"write of {values} to unit {unit} 0x{address:04X} is not allowed")
 
 
+def link_params(data: Mapping[str, Any]) -> ModbusSerialParams | ModbusTcpParams:
+    """The modbus-connection parameters for a config entry's connection data (or a config flow's answers).
+
+    The AC's Modbus port runs at 8 data bits, no parity, 1 stop bit; only the speed is configurable."""
+    if data["type"] == TYPE_SERIAL:
+        return ModbusSerialParams(device=data["device"], baudrate=int(data.get("baudrate", 9600)), framer="rtu")
+    host, port = data["host"].strip(), int(data["port"])
+    if data.get("framer", FRAMER_TCP) == FRAMER_RTU:
+        # RTU frames over a socket are a serial line to the library (a transparent bridge); the speed is the bridge's.
+        return ModbusSerialParams(device=f"socket://{host}:{port}", baudrate=115200, framer="rtu")
+    return ModbusTcpParams(host=host, port=port)
+
+
 class ModbusError(Exception):
     """Base class of all client errors."""
 
@@ -82,156 +116,81 @@ class ModbusExceptionResponse(ModbusError):
         self.code = code
 
 
-class ModbusTcpClient:
-    """One persistent MBAP connection with serialised requests."""
+class ModbusClient:
+    """The AC's units on one link: unit 160 (control and status) and unit 1 (internal cells, read only)."""
 
     def __init__(
         self,
-        host: str,
-        port: int,
+        units: Mapping[int, ModbusUnit],
         *,
         write_unit: int,
-        timeout: float = 3.0,
-        connect_timeout: float = 5.0,
-        reconnect_wait: float = 2.0,
-        clock: Callable[[], float] = time.monotonic,
+        timeout: float = REQUEST_TIMEOUT,
         on_event: Callable[[str, str], None] | None = None,
     ) -> None:
-        self._host = host
-        self._port = port
+        self._units = dict(units)
         self._write_unit = write_unit
-        self._timeout = timeout
-        self._connect_timeout = connect_timeout
-        self._reconnect_wait = reconnect_wait
-        self._clock = clock
-        self._lock = asyncio.Lock()
-        self._reader: asyncio.StreamReader | None = None
-        self._writer: asyncio.StreamWriter | None = None
-        self._retry_after = 0.0
-        self._tid = 0
-        self.on_event = on_event  # connection events (connect, timeout, drop) for the debug log
+        self.on_event = on_event  # connection events (timeout, drop) for the debug log
+        self._unsubscribe: list[Callable[[], None]] = []
+        for unit in self._units.values():
+            unit.require_timeout(timeout)
+        if write_unit in self._units:
+            self._unsubscribe.append(
+                self._units[write_unit].on_connection_lost(lambda: self._event("connection_lost", "link closed"))
+            )
 
     @property
     def connected(self) -> bool:
-        return self._writer is not None
+        return any(unit.connected for unit in self._units.values())
 
     async def close(self) -> None:
-        async with self._lock:
-            await self._drop(wait=False)
+        """Stop listening to the link. The link itself belongs to Home Assistant: it is closed when the last holder
+        releases it (the config entry unloads)."""
+        for unsubscribe in self._unsubscribe:
+            unsubscribe()
+        self._unsubscribe.clear()
+        for unit in self._units.values():
+            unit.require_timeout(None)
 
     # -- public requests ----------------------------------------------------------------------------------------
 
     async def read_holding_registers(self, unit: int, address: int, count: int) -> list[int]:
         if not 1 <= count <= MAX_READ_COUNT:
             raise ValueError(f"count must be 1..{MAX_READ_COUNT}")
-        pdu = struct.pack(">BHH", FC_READ_HOLDING, address, count)
-        body = await self._request(unit, pdu)
-        if len(body) != 1 + 2 * count or body[0] != 2 * count:
-            await self._protocol_error(f"bad read reply length {len(body)}")
-        return list(struct.unpack(f">{count}H", body[1:]))
+        regs = await self._call(unit, "read_holding_registers", address, count)
+        if len(regs) != count:
+            raise ModbusProtocolError(f"read of {count} registers returned {len(regs)}")
+        return list(regs)
 
     async def write_register(self, unit: int, address: int, value: int) -> None:
-        self._check_write(unit, address, [value])
-        pdu = struct.pack(">BHH", FC_WRITE_SINGLE, address, value)
-        body = await self._request(unit, pdu)
-        if body != pdu[1:]:
-            await self._protocol_error("write echo mismatch")
+        check_write(self._write_unit, unit, address, [value])
+        await self._call(unit, "write_register", address, value)
 
     async def write_registers(self, unit: int, address: int, values: list[int]) -> None:
-        self._check_write(unit, address, values)
-        pdu = struct.pack(">BHHB", FC_WRITE_MULTIPLE, address, len(values), 2 * len(values))
-        pdu += struct.pack(f">{len(values)}H", *values)
-        body = await self._request(unit, pdu)
-        if body != struct.pack(">HH", address, len(values)):
-            await self._protocol_error("write reply mismatch")
+        check_write(self._write_unit, unit, address, values)
+        await self._call(unit, "write_registers", address, list(values))
 
     # -- internals ----------------------------------------------------------------------------------------------
 
-    def _check_write(self, unit: int, address: int, values: list[int]) -> None:
-        check_write(self._write_unit, unit, address, values)
-
-    async def _protocol_error(self, message: str) -> None:
-        async with self._lock:
-            await self._drop(wait=True)
-        raise ModbusProtocolError(message)
-
-    async def _request(self, unit: int, pdu: bytes) -> bytes:
-        """Send one request and return the reply PDU without the function code."""
-        fc = pdu[0]
-        async with self._lock:
-            await self._ensure_connected()
-            assert self._reader is not None and self._writer is not None
-            self._tid = (self._tid + 1) & 0xFFFF
-            tid = self._tid
-            frame = struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit) + pdu
-            try:
-                self._writer.write(frame)
-                await self._writer.drain()
-                async with asyncio.timeout(self._timeout):
-                    return await self._read_reply(tid, unit, fc)
-            except TimeoutError as err:
-                self._event("timeout", f"unit {unit} fc {fc}")
-                await self._drop(wait=True)
-                raise ModbusTimeout(f"no reply from unit {unit}") from err
-            except ModbusExceptionResponse:
-                raise  # a valid reply, the connection is fine
-            except ModbusProtocolError:
-                await self._drop(wait=True)
-                raise
-            except (OSError, asyncio.IncompleteReadError) as err:
-                self._event("connection_lost", repr(err))
-                await self._drop(wait=True)
-                raise ModbusConnectionError(f"connection lost: {err!r}") from err
-
-    async def _read_reply(self, tid: int, unit: int, fc: int) -> bytes:
-        assert self._reader is not None
-        while True:
-            header = await self._reader.readexactly(7)
-            rtid, proto, length, runit = struct.unpack(">HHHB", header)
-            if proto != 0 or not 2 <= length <= 254:
-                raise ModbusProtocolError(f"bad MBAP header {header.hex()}")
-            body = await self._reader.readexactly(length - 1)
-            if rtid != tid or runit != unit:
-                _LOGGER.debug("Discarding stale reply tid=%s unit=%s", rtid, runit)
-                continue
-            if body[0] == fc | 0x80:
-                if len(body) < 2:
-                    raise ModbusProtocolError("short exception reply")
-                raise ModbusExceptionResponse(body[1])
-            if body[0] != fc:
-                raise ModbusProtocolError(f"unexpected function code {body[0]}")
-            return body[1:]
-
-    async def _ensure_connected(self) -> None:
-        if self._writer is not None:
-            return
-        delay = self._retry_after - self._clock()
-        if delay > 0:
-            self._event("reconnect_wait", f"{delay:.1f} s")
-            await asyncio.sleep(delay)
+    async def _call(self, unit_id: int, method: str, *args: Any) -> Any:
         try:
-            async with asyncio.timeout(self._connect_timeout):
-                self._reader, self._writer = await asyncio.open_connection(self._host, self._port)
-        except (OSError, TimeoutError) as err:
-            self._event("connect_failed", repr(err))
-            self._retry_after = self._clock() + self._reconnect_wait
-            raise ModbusConnectionError(f"cannot connect to {self._host}:{self._port}: {err!r}") from err
-        self._event("connect", f"{self._host}:{self._port}")
+            unit = self._units[unit_id]
+        except KeyError:
+            raise ValueError(f"unit {unit_id} is not on this link") from None
+        try:
+            return await getattr(unit, method)(*args)
+        except LinkExceptionError as err:
+            code = getattr(err, "exception_code", None) or getattr(err, "code", None) or 0
+            raise ModbusExceptionResponse(int(code)) from err
+        except LinkTimeoutError as err:  # before OSError: it is a TimeoutError too
+            self._event("timeout", f"unit {unit_id} {method}")
+            raise ModbusTimeout(f"no reply from unit {unit_id}") from err
+        except (LinkConnectionError, OSError) as err:
+            self._event("connection_lost", repr(err))
+            raise ModbusConnectionError(f"connection: {err!r}") from err
+        except LinkError as err:  # protocol errors, a desynchronised link
+            self._event("protocol_error", repr(err))
+            raise ModbusProtocolError(str(err)) from err
 
     def _event(self, kind: str, detail: str) -> None:
         if self.on_event is not None:
             self.on_event(kind, detail)
-
-    async def _drop(self, *, wait: bool) -> None:
-        """Close the connection; with wait, the next connect is delayed (see module docstring)."""
-        writer, self._reader, self._writer = self._writer, None, None
-        if writer is not None:
-            self._event("disconnect", "after an error" if wait else "closed")
-        if wait:
-            self._retry_after = self._clock() + self._reconnect_wait
-        if writer is not None:
-            writer.close()
-            try:
-                await writer.wait_closed()
-            except OSError:
-                pass

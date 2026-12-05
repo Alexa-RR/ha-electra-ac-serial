@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[1] / "custom_components" / "electra_gemini"
+PKG = Path(__file__).resolve().parents[1] / "custom_components" / "electra_ac_serial"
 
 
 def load(name):

@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from custom_components.electra_gemini.modbus import (
+from custom_components.electra_ac_serial.modbus import (
     ModbusConnectionError,
     ModbusExceptionResponse,
     ModbusProtocolError,

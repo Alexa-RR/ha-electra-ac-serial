@@ -361,7 +361,7 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
     def _ensure_fast_reads(self) -> None:
         if self.ifeel.needs_fast_reads and (self._fast_task is None or self._fast_task.done()):
             self._fast_task = self.config_entry.async_create_background_task(
-                self.hass, self._fast_reads(), "electra_gemini IFeel status reads"
+                self.hass, self._fast_reads(), "electra_ac_serial IFeel status reads"
             )
 
     async def _fast_reads(self) -> None:

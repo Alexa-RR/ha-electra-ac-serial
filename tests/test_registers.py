@@ -3,7 +3,7 @@
 """Decoding and write planning (no network, no Home Assistant)."""
 import pytest
 
-from custom_components.electra_gemini.registers import (
+from custom_components.electra_ac_serial.registers import (
     DEFAULT_FAN,
     DEFAULT_SETPOINT,
     FAN_HIGH,
@@ -75,7 +75,7 @@ def test_compressor_states(word, state):
 
 
 def test_fault_state_is_the_definition_or_the_number():
-    from custom_components.electra_gemini.registers import fault_state
+    from custom_components.electra_ac_serial.registers import fault_state
 
     assert fault_state(IDU_FAULTS, 0) == "OK"
     assert fault_state(IDU_FAULTS, 8) == "No communication"
@@ -84,7 +84,7 @@ def test_fault_state_is_the_definition_or_the_number():
 
 
 def test_writes_applied():
-    from custom_components.electra_gemini.registers import REG_FAN, writes_applied
+    from custom_components.electra_ac_serial.registers import REG_FAN, writes_applied
 
     s = status(MODE_COOL, FAN_HIGH, 25)
     assert writes_applied(s, [(REG_MODE, [MODE_COOL, FAN_HIGH, 25])])
@@ -201,7 +201,7 @@ def test_parse_flags():
 def test_plan_flags():
     from dataclasses import replace
 
-    from custom_components.electra_gemini.registers import REG_SHABAT, REG_SLEEP
+    from custom_components.electra_ac_serial.registers import REG_SHABAT, REG_SLEEP
 
     assert plan_write(status(), Overrides(), WriteRequest(shabat=True)).writes == [(REG_SHABAT, [0x0A])]
     assert plan_write(status(), Overrides(), WriteRequest(sleep=True)).writes == [(REG_SLEEP, [0x0A])]
@@ -224,7 +224,7 @@ def test_plan_flags():
 def test_writes_applied_for_flags():
     from dataclasses import replace
 
-    from custom_components.electra_gemini.registers import REG_SHABAT, writes_applied
+    from custom_components.electra_ac_serial.registers import REG_SHABAT, writes_applied
 
     assert not writes_applied(status(), [(REG_SHABAT, [0x0A])])
     assert writes_applied(replace(status(), shabat=True), [(REG_SHABAT, [0x0A])])
@@ -315,7 +315,7 @@ def test_fan_turbo_and_very_low_are_never_written():
 def test_coil_plausible(coil, mode, room, running, defrost, ok):
     from dataclasses import replace
 
-    from custom_components.electra_gemini.registers import coil_plausible
+    from custom_components.electra_ac_serial.registers import coil_plausible
 
     s = replace(status(mode), room_temp=room, defrost=defrost)
     assert coil_plausible(coil, s, running) is ok
@@ -336,7 +336,7 @@ def test_the_heat_side_bit():
 
 
 def test_a_request_for_auto_is_refused():
-    from custom_components.electra_gemini.registers import Overrides, WriteRequest, plan_write
+    from custom_components.electra_ac_serial.registers import Overrides, WriteRequest, plan_write
 
     with pytest.raises(ValueError):
         plan_write(status(MODE_COOL), Overrides(), WriteRequest(mode=3))
@@ -344,7 +344,7 @@ def test_a_request_for_auto_is_refused():
 
 @pytest.mark.parametrize("request_kw", [{"fan": 0}, {"setpoint": 22}])
 def test_fan_and_setpoint_are_refused_while_in_auto(request_kw):
-    from custom_components.electra_gemini.registers import Overrides, WriteRequest, plan_write
+    from custom_components.electra_ac_serial.registers import Overrides, WriteRequest, plan_write
 
     with pytest.raises(ValueError):
         plan_write(status(3), Overrides(), WriteRequest(**request_kw))
@@ -360,7 +360,7 @@ IDENTITY_REGS = [
 
 
 def test_parse_identity():
-    from custom_components.electra_gemini.registers import Identity, parse_identity
+    from custom_components.electra_ac_serial.registers import Identity, parse_identity
 
     assert parse_identity(IDENTITY_REGS) == Identity(
         board_serial="A0B12345678", board_part="1A0058", board_revision="009", idu_serial="1234567890", idu_product="857071"
@@ -375,7 +375,7 @@ IDENTITY_REGS_B = [
 
 
 def test_parse_identity_other_layout():
-    from custom_components.electra_gemini.registers import Identity, parse_identity
+    from custom_components.electra_ac_serial.registers import Identity, parse_identity
 
     assert parse_identity(IDENTITY_REGS_B) == Identity(
         board_serial="A123456789", board_part="1A0040", board_revision="003", idu_serial="1234567890", idu_product="855876"
@@ -383,7 +383,7 @@ def test_parse_identity_other_layout():
 
 
 def test_parse_identity_without_text_leaves_the_board_out():
-    from custom_components.electra_gemini.registers import parse_identity
+    from custom_components.electra_ac_serial.registers import parse_identity
 
     identity = parse_identity([0xFFFF] * 18 + IDENTITY_REGS[18:])
     assert (identity.board_serial, identity.board_part, identity.board_revision) == (None, None, None)
@@ -391,7 +391,7 @@ def test_parse_identity_without_text_leaves_the_board_out():
 
 
 def test_parse_identity_leaves_out_a_field_that_is_not_text():
-    from custom_components.electra_gemini.registers import parse_identity
+    from custom_components.electra_ac_serial.registers import parse_identity
 
     regs = list(IDENTITY_REGS)
     regs[0x4052 - 0x4040] = 0x0001  # not printable

@@ -3,7 +3,7 @@
 """Constants for the Electra GEMINI AC (Modbus) integration."""
 from __future__ import annotations
 
-DOMAIN = "electra_gemini"
+DOMAIN = "electra_ac_serial"
 
 CONF_SCAN_INTERVAL = "scan_interval"
 

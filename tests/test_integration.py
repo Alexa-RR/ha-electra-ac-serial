@@ -8,8 +8,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.electra_gemini import coordinator as coordinator_module
-from custom_components.electra_gemini.const import DOMAIN
+from custom_components.electra_ac_serial import coordinator as coordinator_module
+from custom_components.electra_ac_serial.const import DOMAIN
 
 CLIMATE = "climate.ac_modbus"
 
@@ -23,7 +23,7 @@ def fast_writes(monkeypatch):
 @pytest.fixture
 def _defaults(monkeypatch):
     # The client's reconnect wait after a timeout is 2 s by default, too slow for tests
-    from custom_components.electra_gemini import modbus
+    from custom_components.electra_ac_serial import modbus
 
     original = modbus.ModbusTcpClient.__init__
 

@@ -10,9 +10,9 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.electra_gemini import coordinator as coordinator_module
-from custom_components.electra_gemini import ifeel
-from custom_components.electra_gemini.const import DOMAIN
+from custom_components.electra_ac_serial import coordinator as coordinator_module
+from custom_components.electra_ac_serial import ifeel
+from custom_components.electra_ac_serial.const import DOMAIN
 from test_integration import CLIMATE, _defaults, fast_writes, state  # noqa: F401 - fixtures
 
 SWITCH = "switch.ac_modbus_ifeel_control"
@@ -208,7 +208,7 @@ async def test_select_changes_the_sensor(hass, sim, _defaults):
 
 
 async def test_diagnostics(hass, entry):
-    from custom_components.electra_gemini.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.electra_ac_serial.diagnostics import async_get_config_entry_diagnostics
 
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["entry"]["host"] == "**REDACTED**"
@@ -234,7 +234,7 @@ async def test_diagnostics(hass, entry):
 
 
 async def test_diagnostics_without_unit1_does_not_hold_up(hass, entry, sim):
-    from custom_components.electra_gemini.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.electra_ac_serial.diagnostics import async_get_config_entry_diagnostics
 
     sim.internal_error = 2  # unit 1 answers every read with an exception
     result = await async_get_config_entry_diagnostics(hass, entry)
@@ -304,7 +304,7 @@ async def test_a_board_without_modbus_ifeel_stops_with_a_notification(hass, entr
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert state(hass, STATUS).state == "stopped_ifeel_unsupported" and state(hass, SWITCH).state == STATE_OFF
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped"]
     assert "Compatibility" in notifications[0][1]
     assert not coordinator.debug.active
 
@@ -327,7 +327,7 @@ async def test_an_explained_loss_is_recovered_with_a_warning_only(hass, entry, s
 
 
 async def test_an_unexplained_loss_logs_stops_and_notifies(hass, entry, sim, notifications, monkeypatch, caplog):
-    from custom_components.electra_gemini import debuglog
+    from custom_components.electra_ac_serial import debuglog
 
     monkeypatch.setattr(ifeel, "VERIFY_GRACE", 0.0)
     monkeypatch.setattr(ifeel, "RECOVERY_HOLD", 60.0)
@@ -343,13 +343,13 @@ async def test_an_unexplained_loss_logs_stops_and_notifies(hass, entry, sim, not
     assert coordinator.debug.active
     log = Path(coordinator.debug.path)
     assert log.parent.name == "ifeel_logs" and log.name.startswith("ifeel_")
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped"]
     assert str(log) in notifications[0][1]
     assert ifeel_writes(sim)[-2:] == [(0x3307, [16]), (0x3306, [0])]
     monkeypatch.setattr(debuglog, "QUIET_AFTER", 0.0)
     await coordinator.async_refresh()
     assert not coordinator.debug.active
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped", "electra_gemini_ifeel_log"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped", "electra_ac_serial_ifeel_log"]
     assert '"value_lost_unexplained"' in log.read_text(encoding="utf-8")
 
 

@@ -6,8 +6,8 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.electra_gemini import config_flow, modbus
-from custom_components.electra_gemini.const import DOMAIN
+from custom_components.electra_ac_serial import config_flow, modbus
+from custom_components.electra_ac_serial.const import DOMAIN
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +27,7 @@ def no_setup(monkeypatch):
     async def fake_setup(hass, entry):
         return True
 
-    monkeypatch.setattr("custom_components.electra_gemini.async_setup_entry", fake_setup)
+    monkeypatch.setattr("custom_components.electra_ac_serial.async_setup_entry", fake_setup)
 
 
 async def test_form_has_no_prefilled_host_and_creates_entry(hass, sim):

@@ -6,7 +6,7 @@ import asyncio
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 
-from custom_components.electra_gemini import coordinator as coordinator_module
+from custom_components.electra_ac_serial import coordinator as coordinator_module
 from test_integration import CLIMATE, _defaults, fast_writes, setup, state  # noqa: F401 - fixtures
 
 SHABAT = "switch.ac_modbus_shabbat_mode"
@@ -177,7 +177,7 @@ async def test_implausible_coil_is_logged_once_and_recovers(hass, setup, sim, ca
 async def test_unit1_missing_at_startup(hass, sim, _defaults):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.electra_gemini.const import DOMAIN
+    from custom_components.electra_ac_serial.const import DOMAIN
 
     sim.internal_error = 2
     entry = MockConfigEntry(domain=DOMAIN, title="AC Modbus", data={"host": "127.0.0.1", "port": sim.port})

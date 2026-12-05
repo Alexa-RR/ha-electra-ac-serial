@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from custom_components.electra_gemini.registers import WriteRequest
-from custom_components.electra_gemini.writer import WriteCoalescer
+from custom_components.electra_ac_serial.registers import WriteRequest
+from custom_components.electra_ac_serial.writer import WriteCoalescer
 
 
 async def test_requests_made_together_are_merged_and_latest_wins():

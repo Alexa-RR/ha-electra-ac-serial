@@ -8,12 +8,11 @@ from pathlib import Path
 
 import pytest
 
-if sys.platform == "win32":
-    # The Home Assistant test plugin blocks sockets, but on Windows the event loop itself needs a loopback socket pair
-    # and the simulator is a real TCP server on localhost, so switch the blocking off on the development PC.
-    import pytest_socket
+# The Home Assistant test plugin blocks sockets, but the simulator is a real TCP server on localhost (and on Windows the
+# event loop itself needs a loopback socket pair), so switch the blocking off.
+import pytest_socket
 
-    pytest_socket.disable_socket = lambda *args, **kwargs: None
+pytest_socket.disable_socket = lambda *args, **kwargs: None
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

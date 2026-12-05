@@ -1,5 +1,5 @@
 {
-  "domain": "electra_gemini",
+  "domain": "electra_ac_serial",
   "name": "Electra GEMINI AC (Modbus)",
   "codeowners": ["@shaysudm"],
   "config_flow": true,

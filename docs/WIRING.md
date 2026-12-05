@@ -56,6 +56,14 @@ The switches on the board (`SW1`), J1 to J5 from left to right, with ON at the t
 
 ## Gateway settings
 
-The gateway must convert Modbus TCP to Modbus RTU: UART 9600 baud, 8N1, no flow control, protocol Modbus, a TCP server
-on port 8899 by default. The EW11 configuration the integration was developed with is in
-[`EW11_reference_config.xml`](EW11_reference_config.xml) (a reference only).
+The AC's line is Modbus RTU at 9600 baud, 8N1, no flow control. A gateway can either:
+
+* pass the RTU frames through unchanged (an Elfin's factory protocol "None"): set the integration up as a serial port
+  with `socket://IP:PORT`, or as a network gateway with "Modbus RTU over TCP";
+* convert Modbus TCP to RTU (an Elfin set to protocol "Modbus", a TCP server on port 8899 by default): set it up as a
+  network gateway with "Modbus TCP".
+
+The EW11 configuration the original project was developed with (protocol "Modbus") is in
+[`EW11_reference_config.xml`](EW11_reference_config.xml) (a reference only). A USB RS-485 adapter or an ESPHome device
+with an RS-485 transceiver connects to the same `A`, `B` and `GND` terminals; power it from its own supply unless it
+accepts the board's 12 V.

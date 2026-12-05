@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from custom_components.electra_gemini.ifeel import (
+from custom_components.electra_ac_serial.ifeel import (
     Event,
     IFeelConfig,
     IFeelController,
@@ -13,8 +13,8 @@ from custom_components.electra_gemini.ifeel import (
     SensorReading,
     Write,
 )
-from custom_components.electra_gemini.modbus import check_write
-from custom_components.electra_gemini.registers import (
+from custom_components.electra_ac_serial.modbus import check_write
+from custom_components.electra_ac_serial.registers import (
     coil_plausible,
     marker_seen,
     parse_internal,

@@ -1,25 +1,53 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Modbus client against the simulator (real TCP, no Home Assistant)."""
+"""The AC's Modbus client on a modbus-connection link to the simulator (real TCP, no Home Assistant), in both
+framings: Modbus TCP to a gateway, and RTU frames through a transparent bridge (what a serial port carries too)."""
 import asyncio
-import time
 
 import pytest
+from modbus_connection import ModbusSerialParams, ModbusTcpParams
+from modbus_connection.tmodbus import ModbusConnection
 
-from custom_components.electra_gemini.modbus import (
+from custom_components.electra_ac_serial.modbus import (
+    FRAMER_RTU,
+    FRAMER_TCP,
+    ModbusClient,
     ModbusConnectionError,
     ModbusExceptionResponse,
-    ModbusProtocolError,
-    ModbusTcpClient,
     ModbusTimeout,
+    link_params,
 )
 
 
+@pytest.fixture(params=[FRAMER_TCP, FRAMER_RTU])
+def framer(request, sim):
+    sim.framing = "rtu" if request.param == FRAMER_RTU else "tcp"
+    return request.param
+
+
+async def make_client(port: int, framer: str = FRAMER_TCP, *, timeout: float = 0.3):
+    connection = ModbusConnection(link_params({"type": "network", "host": "127.0.0.1", "port": port, "framer": framer}))
+    units = {unit: connection.for_unit(unit) for unit in (160, 1)}
+    return connection, ModbusClient(units, write_unit=160, timeout=timeout)
+
+
 @pytest.fixture
-async def client(sim):
-    c = ModbusTcpClient("127.0.0.1", sim.port, write_unit=160, timeout=0.3, reconnect_wait=0.3, connect_timeout=1.0)
+async def client(sim, framer):
+    connection, c = await make_client(sim.port, framer)
     yield c
     await c.close()
+    await connection.close()
+
+
+def test_link_params():
+    serial = link_params({"type": "serial", "device": "/dev/serial/by-id/usb-rs485", "baudrate": 19200})
+    assert serial == ModbusSerialParams(device="/dev/serial/by-id/usb-rs485", baudrate=19200, framer="rtu")
+    assert link_params({"type": "serial", "device": "esphome-hass://x"}).baudrate == 9600
+    gateway = link_params({"type": "network", "host": " 192.168.4.114 ", "port": 8899, "framer": "socket"})
+    assert gateway == ModbusTcpParams(host="192.168.4.114", port=8899)
+    bridge = link_params({"type": "network", "host": "h", "port": 8899, "framer": "rtu"})
+    assert bridge == ModbusSerialParams(device="socket://h:8899", baudrate=115200, framer="rtu")
 
 
 async def test_read_status_block(client):
@@ -48,31 +76,39 @@ async def test_invalid_last_address_is_a_modbus_exception(client):
     assert (await client.read_holding_registers(160, 0x3300, 1)) == [1]  # connection still usable
 
 
-async def test_no_reply_times_out_then_waits_before_reconnecting(client, sim):
+async def test_no_reply_times_out_and_the_next_request_works(client, sim):
     sim.drop_next = 1
     with pytest.raises(ModbusTimeout):
         await client.read_holding_registers(160, 0x3300, 1)
-    assert not client.connected
-    start = time.monotonic()
     assert await client.read_holding_registers(160, 0x3300, 1) == [1]
-    assert time.monotonic() - start >= 0.25  # the reconnect wait (0.3 s here, 2 s by default)
+
+
+async def test_a_timed_out_request_is_not_sent_again(client, sim):
+    sim.drop_next = 1
+    with pytest.raises(ModbusTimeout):
+        await client.write_register(160, 0x3302, 25)
+    await asyncio.sleep(0.2)
+    assert [(r[1], r[2]) for r in sim.requests].count((6, 0x3302)) <= 1  # no retry (no duplicate write)
 
 
 async def test_late_reply_does_not_corrupt_the_next_exchange(client, sim):
-    sim.late_reply_next = 0.5  # arrives after the timeout, on the old connection
+    sim.late_reply_next = 0.5  # arrives after the timeout
     with pytest.raises(ModbusTimeout):
         await client.read_holding_registers(160, 0x3300, 3)
     await asyncio.sleep(0.6)
     assert await client.read_holding_registers(160, 0x3302, 1) == [24]
 
 
-async def test_stale_reply_on_the_same_connection_is_discarded(client, sim):
+async def test_stale_reply_on_the_same_connection_is_discarded(sim):
+    sim.framing = "tcp"  # MBAP only: a reply with an older transaction id
+    connection, client = await make_client(sim.port, FRAMER_TCP)
     sim.inject_stale = True
     assert await client.read_holding_registers(160, 0x3302, 1) == [24]
+    await connection.close()
 
 
-async def test_unknown_unit_gets_no_reply(client):
-    with pytest.raises(ModbusTimeout):
+async def test_unit_not_on_the_link_is_refused(client):
+    with pytest.raises(ValueError):
         await client.read_holding_registers(77, 0x3300, 1)
 
 
@@ -128,33 +164,37 @@ async def test_writes_outside_the_control_registers_are_refused_client_side(clie
 
 
 async def test_connection_refused():
-    c = ModbusTcpClient("127.0.0.1", 1, write_unit=160, timeout=0.3, reconnect_wait=0.1, connect_timeout=1.0)
+    connection, c = await make_client(1)
     with pytest.raises(ModbusConnectionError):
         await c.read_holding_registers(160, 0x3300, 1)
+    await connection.close()
 
 
-async def test_reconnects_after_the_server_drops_the_connection(sim):
-    c = ModbusTcpClient("127.0.0.1", sim.port, write_unit=160, timeout=0.3, reconnect_wait=0.1)
-    await c.read_holding_registers(160, 0x3300, 1)
-    c._writer.transport.abort()  # noqa: SLF001 - simulate a dropped link
-    with pytest.raises((ModbusConnectionError, ModbusTimeout)):
+async def test_missing_serial_port_is_a_connection_error():
+    connection = ModbusConnection(ModbusSerialParams(device="/dev/does-not-exist-electra"))
+    c = ModbusClient({160: connection.for_unit(160)}, write_unit=160, timeout=0.3)
+    with pytest.raises(ModbusConnectionError):
         await c.read_holding_registers(160, 0x3300, 1)
+    await connection.close()
+
+
+async def test_reconnects_after_the_server_drops_the_connection(sim, framer):
+    connection, c = await make_client(sim.port, framer)
+    events = []
+    c.on_event = lambda kind, detail: events.append(kind)
+    await c.read_holding_registers(160, 0x3300, 1)
+    for writer in list(sim._writers):  # noqa: SLF001 - simulate a dropped link
+        writer.transport.abort()
+    await asyncio.sleep(0.1)
+    try:
+        await c.read_holding_registers(160, 0x3300, 1)
+    except (ModbusConnectionError, ModbusTimeout):
+        pass  # the request in flight may fail; the next one reconnects
     assert await c.read_holding_registers(160, 0x3300, 1) == [1]
-    await c.close()
+    assert "connection_lost" in events
+    await connection.close()
 
 
 async def test_requests_never_interleave(client, sim):
     results = await asyncio.gather(*(client.read_holding_registers(160, 0x3300 + i, 1) for i in range(5)))
     assert results == [[1], [1], [24], [24], [0]]
-
-
-async def test_protocol_error_drops_the_connection(sim, monkeypatch):
-    c = ModbusTcpClient("127.0.0.1", sim.port, write_unit=160, timeout=0.3, reconnect_wait=0.1)
-    real = sim.handle_pdu
-    monkeypatch.setattr(sim, "handle_pdu", lambda unit, pdu: bytes([3, 4, 0, 1, 0, 2]))  # wrong byte count
-    with pytest.raises(ModbusProtocolError):
-        await c.read_holding_registers(160, 0x3300, 1)
-    assert not c.connected
-    monkeypatch.setattr(sim, "handle_pdu", real)
-    assert await c.read_holding_registers(160, 0x3300, 1) == [1]
-    await c.close()

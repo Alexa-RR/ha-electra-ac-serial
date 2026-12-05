@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """IFeel control inside a test Home Assistant, talking to the simulator over TCP: entities, writes, restore, reload,
 notifications and the debug log. The control rules themselves are tested on a virtual clock in test_ifeel.py."""
@@ -10,9 +11,10 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.electra_gemini import coordinator as coordinator_module
-from custom_components.electra_gemini import ifeel
-from custom_components.electra_gemini.const import DOMAIN
+from conftest import entry_data
+from custom_components.electra_ac_serial import coordinator as coordinator_module
+from custom_components.electra_ac_serial import ifeel
+from custom_components.electra_ac_serial.const import DOMAIN
 from test_integration import CLIMATE, _defaults, fast_writes, state  # noqa: F401 - fixtures
 
 SWITCH = "switch.ac_modbus_ifeel_control"
@@ -44,7 +46,7 @@ def bedroom(hass, value="25.2", unit="°C"):
 
 async def add_entry(hass, sim, options=None):
     entry = MockConfigEntry(
-        domain=DOMAIN, title="AC Modbus", data={"host": "127.0.0.1", "port": sim.port}, options=options or OPTIONS
+        domain=DOMAIN, title="AC Modbus", data=entry_data(sim), options=options or OPTIONS
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -208,7 +210,7 @@ async def test_select_changes_the_sensor(hass, sim, _defaults):
 
 
 async def test_diagnostics(hass, entry):
-    from custom_components.electra_gemini.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.electra_ac_serial.diagnostics import async_get_config_entry_diagnostics
 
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["entry"]["host"] == "**REDACTED**"
@@ -234,7 +236,7 @@ async def test_diagnostics(hass, entry):
 
 
 async def test_diagnostics_without_unit1_does_not_hold_up(hass, entry, sim):
-    from custom_components.electra_gemini.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.electra_ac_serial.diagnostics import async_get_config_entry_diagnostics
 
     sim.internal_error = 2  # unit 1 answers every read with an exception
     result = await async_get_config_entry_diagnostics(hass, entry)
@@ -304,7 +306,7 @@ async def test_a_board_without_modbus_ifeel_stops_with_a_notification(hass, entr
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert state(hass, STATUS).state == "stopped_ifeel_unsupported" and state(hass, SWITCH).state == STATE_OFF
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped"]
     assert "Compatibility" in notifications[0][1]
     assert not coordinator.debug.active
 
@@ -327,7 +329,7 @@ async def test_an_explained_loss_is_recovered_with_a_warning_only(hass, entry, s
 
 
 async def test_an_unexplained_loss_logs_stops_and_notifies(hass, entry, sim, notifications, monkeypatch, caplog):
-    from custom_components.electra_gemini import debuglog
+    from custom_components.electra_ac_serial import debuglog
 
     monkeypatch.setattr(ifeel, "VERIFY_GRACE", 0.0)
     monkeypatch.setattr(ifeel, "RECOVERY_HOLD", 60.0)
@@ -343,13 +345,13 @@ async def test_an_unexplained_loss_logs_stops_and_notifies(hass, entry, sim, not
     assert coordinator.debug.active
     log = Path(coordinator.debug.path)
     assert log.parent.name == "ifeel_logs" and log.name.startswith("ifeel_")
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped"]
     assert str(log) in notifications[0][1]
     assert ifeel_writes(sim)[-2:] == [(0x3307, [16]), (0x3306, [0])]
     monkeypatch.setattr(debuglog, "QUIET_AFTER", 0.0)
     await coordinator.async_refresh()
     assert not coordinator.debug.active
-    assert [n for n, _ in notifications] == ["electra_gemini_ifeel_stopped", "electra_gemini_ifeel_log"]
+    assert [n for n, _ in notifications] == ["electra_ac_serial_ifeel_stopped", "electra_ac_serial_ifeel_log"]
     assert '"value_lost_unexplained"' in log.read_text(encoding="utf-8")
 
 
@@ -398,7 +400,7 @@ async def test_a_connection_change_hands_back_through_the_old_connection(hass, s
     entry = await add_entry(hass, sim)
     await switch(hass, "turn_on")
     n = len(sim.writes)
-    hass.config_entries.async_update_entry(entry, data={"host": "localhost", "port": sim.port})
+    hass.config_entries.async_update_entry(entry, data=entry_data(sim, "localhost"))
     await hass.async_block_till_done()
     after = [(w.address, w.values) for w in sim.writes[n:]]
     assert after[:2] == [(0x3307, [16]), (0x3306, [0])]  # handed back before the reload

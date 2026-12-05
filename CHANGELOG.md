@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0 (Electra AC over serial, the fork)
+
+First release of the fork of [shaysudm/ha-electra-gemini-modbus](https://github.com/shaysudm/ha-electra-gemini-modbus)
+0.6.4. The AC logic (registers, coordinator, IFeel control) is unchanged; the connection and setup are new.
+
+* New domain `electra_ac_serial` and name "Electra AC over serial"; installs next to the original. Needs Home Assistant
+  2026.11.
+* The AC is reached through Home Assistant's shared Modbus link (the `modbus` integration's `modbus-connection`
+  layer) instead of the integration's own Modbus TCP client.
+* Serial ports: USB RS-485 adapters, ESPHome serial proxies and `socket://` bridges, chosen with the serial port picker.
+* Network gateways in Modbus TCP or RTU over TCP (an Elfin EW11/EW41B can stay on its factory "None" protocol).
+* Setup menu (serial port / network gateway), a troubleshooting screen when the AC does not answer, `port_in_use` and
+  `unknown` errors.
+* The controller board's serial number is the unique ID: the same AC added on another port updates its entry, and
+  reconfigure refuses a different AC.
+* Climate uses the native temperature properties; entities opt in to in-place entity ID changes; explicit
+  `PARALLEL_UPDATES`.
+* `tools/poll_real_ac.py` takes a serial port, URL or `tcp://host:port`.
+
 ## 0.6.4
 
 * **Boards that do not take IFeel over Modbus:** when the AC switches IFeel on but keeps using another temperature

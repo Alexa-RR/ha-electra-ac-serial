@@ -217,7 +217,7 @@ All in the integration's options ("Configure"), section "IFeel control" unless n
 
 * **Notification when IFeel control stops because the AC did not keep the values** (`stopped_value_not_kept`).
 * **Debug log:** started only by a loss that the read rate does not explain. It holds the last 30 minutes of polls,
-  writes, connection events and events from memory, then everything, in `/config/electra_gemini/ifeel_logs/` (one JSON
+  writes, connection events and events from memory, then everything, in `/config/electra_ac_serial/ifeel_logs/` (one JSON
   object per line; the last 10 files are kept). It closes 30 minutes after the last such loss, or at 24 hours or 50 MB;
   a notification then gives the file and asks to share it in a GitHub issue. "Download diagnostics" has a summary.
 

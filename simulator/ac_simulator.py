@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Simulator of the Electra/Airwell GEMINI IDU behind an Elfin EW11 (Modbus TCP server). No Home Assistant needed.
 
@@ -48,6 +49,7 @@ class WriteRecord:
 
 @dataclass
 class AcSimulator:
+    framing: str = "tcp"  # "tcp": a Modbus TCP gateway (MBAP); "rtu": RTU frames over the TCP stream (a raw bridge)
     unit_control: int = UNIT_CONTROL
     latency: float = 0.0
     apply_lag: float = 0.0  # seconds until a write shows in the registers (the real unit needs a moment)
@@ -277,6 +279,9 @@ class AcSimulator:
             return
         self.connections += 1
         self._writers.add(writer)
+        if self.framing == "rtu":
+            await self._rtu_client(reader, writer)
+            return
         try:
             while True:
                 header = await reader.readexactly(7)
@@ -307,6 +312,45 @@ class AcSimulator:
             self._writers.discard(writer)
             writer.close()
 
+    async def _rtu_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """RTU frames over the stream, as a transparent RS-485 bridge passes them (no MBAP header, a CRC)."""
+        try:
+            while True:
+                head = await reader.readexactly(2)
+                unit, fc = head
+                if fc in (3, 6):
+                    rest = await reader.readexactly(4 + 2)
+                elif fc == 16:
+                    fixed = await reader.readexactly(5)
+                    rest = fixed + await reader.readexactly(fixed[4] + 2)
+                else:
+                    continue  # garbage: a real bus would just stay silent
+                frame = head + rest
+                if struct.unpack("<H", frame[-2:])[0] != crc16(frame[:-2]):
+                    continue  # a frame with a bad CRC gets no reply
+                if self.drop_next > 0:
+                    self.drop_next -= 1
+                    continue
+                reply = self.handle_pdu(unit, frame[1:-2])
+                if reply is None:
+                    continue
+                body = bytes([unit]) + reply
+                out = body + struct.pack("<H", crc16(body))
+                if self.late_reply_next is not None:
+                    delay, self.late_reply_next = self.late_reply_next, None
+                    asyncio.get_running_loop().call_later(delay, _safe_write, writer, out)
+                    continue
+                if self.latency:
+                    await asyncio.sleep(self.latency)
+                writer.write(out)
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            self.connections -= 1
+            self._writers.discard(writer)
+            writer.close()
+
     async def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
         self._server = await asyncio.start_server(self._client, host, port)
         return self._server.sockets[0].getsockname()[1]
@@ -321,6 +365,16 @@ class AcSimulator:
             await self._server.wait_closed()  # 3.12+: waits for the clients; the caller closes them first
 
 
+def crc16(frame: bytes) -> int:
+    """Modbus RTU CRC (polynomial 0xA001, initial 0xFFFF)."""
+    crc = 0xFFFF
+    for byte in frame:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
 def _safe_write(writer: asyncio.StreamWriter, frame: bytes) -> None:
     if not writer.is_closing():
         writer.write(frame)
@@ -330,10 +384,11 @@ async def _main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8899)
+    parser.add_argument("--framing", choices=("tcp", "rtu"), default="tcp", help="tcp: Modbus TCP gateway; rtu: raw bridge")
     args = parser.parse_args()
-    sim = AcSimulator()
+    sim = AcSimulator(framing=args.framing)
     port = await sim.start(args.host, args.port)
-    print(f"Simulated Electra GEMINI on {args.host}:{port} (Ctrl+C to stop)")
+    print(f"Simulated Electra GEMINI ({args.framing}) on {args.host}:{port} (Ctrl+C to stop)")
     await asyncio.Event().wait()
 
 

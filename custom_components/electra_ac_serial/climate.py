@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Climate entity."""
 from __future__ import annotations
@@ -33,6 +34,8 @@ from .registers import (
     MODE_HEAT,
     MODE_OFF,
 )
+
+PARALLEL_UPDATES = 0  # the coordinator's writer queues, coalesces and spaces commands itself
 
 # Auto is not offered (owner decision 2026-10-04: on this unit it can freeze the indoor coil); it is only shown while the
 # unit is in it (set at the remote). Fan: only what the remote offers; Turbo (4) and Very Low (5) are stored by the unit
@@ -70,7 +73,7 @@ async def async_setup_entry(
 class ElectraClimate(ElectraEntity, ClimateEntity):
     _attr_name = None
     _attr_translation_key = "ac"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = MIN_SETPOINT
     _attr_max_temp = MAX_SETPOINT
     _attr_fan_modes = list(FAN_TO_NAME.values())
@@ -98,7 +101,7 @@ class ElectraClimate(ElectraEntity, ClimateEntity):
         return 1
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """The chosen room sensor while IFeel control drives the unit (decided), else the board's own sensor."""
         temp = self.coordinator.ifeel.attributes()["sensor_value"]
         if self.coordinator.ifeel.controlling and temp is not None:
@@ -123,7 +126,7 @@ class ElectraClimate(ElectraEntity, ClimateEntity):
         return attrs
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return self._status.setpoint
 
     @property

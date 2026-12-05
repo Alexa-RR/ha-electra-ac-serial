@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The "IFeel room sensor" select (docs/IFEEL_DESIGN.md, rule 12): which of the sensors offered in the options IFeel control
 uses. An automation or a dashboard can change it; the choice is saved and restored by the coordinator."""
@@ -10,6 +11,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ElectraConfigEntry
 from .entity import ElectraEntity
+
+PARALLEL_UPDATES = 0  # the coordinator's writer queues, coalesces and spaces commands itself
 
 
 async def async_setup_entry(

@@ -61,7 +61,7 @@ from .ifeel import (
     SensorReading,
     Write,
 )
-from .modbus import MAX_READ_COUNT, ModbusError, ModbusTcpClient, ModbusTimeout
+from .modbus import MAX_READ_COUNT, ModbusError, ModbusClient, ModbusTimeout
 from .registers import (
     IDENTITY_ADDRESS,
     IDENTITY_COUNT,
@@ -140,7 +140,7 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        client: ModbusTcpClient,
+        client: ModbusClient,
         unit_id: int,
         scan_interval: int,
     ) -> None:
@@ -172,7 +172,7 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
         self._ifeel_lock = asyncio.Lock()
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.keep_ifeel_on_unload = False  # set for a reload caused by an options change (rule 10)
-        self.connection: tuple[str, int] | None = None  # (host, port) this coordinator was set up with
+        self.connection: tuple | None = None  # the link this coordinator was set up with (__init__.connection_key)
         self.debug = debuglog.DebugLog(Path(hass.config.path(DOMAIN, "ifeel_logs")))
         self._raw: dict[str, Any] = {}
         self._fast_task: asyncio.Task | None = None
@@ -361,7 +361,7 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
     def _ensure_fast_reads(self) -> None:
         if self.ifeel.needs_fast_reads and (self._fast_task is None or self._fast_task.done()):
             self._fast_task = self.config_entry.async_create_background_task(
-                self.hass, self._fast_reads(), "electra_gemini IFeel status reads"
+                self.hass, self._fast_reads(), "electra_ac_serial IFeel status reads"
             )
 
     async def _fast_reads(self) -> None:

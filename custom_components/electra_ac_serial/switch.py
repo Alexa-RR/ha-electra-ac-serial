@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Control switches: Shabbat mode (0x330B), sleep mode (0x3312) and IFeel control.
 
@@ -18,6 +19,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import ElectraConfigEntry
 from .coordinator import AcData
 from .entity import ElectraEntity
+
+PARALLEL_UPDATES = 0  # the coordinator's writer queues, coalesces and spaces commands itself
 
 
 @dataclass(frozen=True, kw_only=True)

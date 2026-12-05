@@ -7,8 +7,8 @@ value is ever sent while the 8-minute timer bit is set with the compressor idle 
 """
 import pytest
 
-from custom_components.electra_gemini import ifeel
-from custom_components.electra_gemini.ifeel import IFeelConfig, IFeelRefused
+from custom_components.electra_ac_serial import ifeel
+from custom_components.electra_ac_serial.ifeel import IFeelConfig, IFeelRefused
 from ifeel_harness import Harness
 
 

@@ -1,0 +1,4 @@
+The images in custom_components/electra_ac_serial/brand/ are Electra's logo and emblem, trademarks of their owner,
+taken from Home Assistant's brands repository (https://github.com/home-assistant/brands, core_integrations/electrasmart).
+They are used only to identify the air conditioners this integration works with. They are not licensed under the AGPL,
+and this project claims no rights to them. This project is not affiliated with or endorsed by Electra.

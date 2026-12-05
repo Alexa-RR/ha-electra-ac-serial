@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Shared fixtures: the simulator as a real TCP server, and the custom component on the path."""
 from __future__ import annotations
@@ -8,12 +9,11 @@ from pathlib import Path
 
 import pytest
 
-if sys.platform == "win32":
-    # The Home Assistant test plugin blocks sockets, but on Windows the event loop itself needs a loopback socket pair
-    # and the simulator is a real TCP server on localhost, so switch the blocking off on the development PC.
-    import pytest_socket
+# The Home Assistant test plugin blocks sockets, but the simulator is a real TCP server on localhost (and on Windows the
+# event loop itself needs a loopback socket pair), so switch the blocking off.
+import pytest_socket
 
-    pytest_socket.disable_socket = lambda *args, **kwargs: None
+pytest_socket.disable_socket = lambda *args, **kwargs: None
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -28,6 +28,26 @@ async def sim():
     simulator.port = await simulator.start()
     yield simulator
     await simulator.stop()
+
+
+def entry_data(sim, host: str = "127.0.0.1") -> dict:
+    """Config entry data reaching the simulator over the network, in the simulator's framing (a Modbus TCP gateway,
+    or RTU frames through a transparent bridge)."""
+    return {"type": "network", "host": host, "port": sim.port, "framer": "rtu" if sim.framing == "rtu" else "socket"}
+
+
+@pytest.fixture
+def fast_link(monkeypatch):
+    """A 0.3 s request timeout instead of 3 s, so the timeout paths run quickly."""
+    from custom_components.electra_ac_serial import modbus
+
+    original = modbus.ModbusClient.__init__
+
+    def init(self, *a, **k):
+        k["timeout"] = 0.3
+        original(self, *a, **k)
+
+    monkeypatch.setattr(modbus.ModbusClient, "__init__", init)
 
 
 @pytest.fixture(autouse=True)

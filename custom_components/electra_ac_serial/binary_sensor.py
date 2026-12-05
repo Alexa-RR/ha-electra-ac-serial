@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Diagnostic binary sensors."""
 from __future__ import annotations
@@ -21,6 +22,8 @@ from .coordinator import AcData
 from .entity import ElectraEntity
 from .registers import IDU_FAULTS, ODU_FAULTS, fault_text
 from .sensor import COMPRESSOR_NOTE
+
+PARALLEL_UPDATES = 0  # read only, updated by the coordinator
 
 
 @dataclass(frozen=True, kw_only=True)

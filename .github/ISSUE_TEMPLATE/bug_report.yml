@@ -6,10 +6,10 @@ body:
     attributes:
       value: |
         Thanks for reporting! The most useful thing you can attach is the integration's **diagnostics file**:
-        reproduce the problem, then **within 30 minutes** go to Settings -> Devices & services -> Electra GEMINI AC
-        (Modbus) -> the three dots -> **Download diagnostics**, and attach the file below. It holds the last 30
+        reproduce the problem, then **within 30 minutes** go to Settings -> Devices & services -> Electra AC over serial
+        -> the three dots -> **Download diagnostics**, and attach the file below. It holds the last 30
         minutes of what the integration read and wrote, and a snapshot of the controller board's registers. The
-        gateway address and the serial numbers are left out of it; have a look before attaching it if you like.
+        serial port or gateway address and the serial numbers are left out of it; have a look before attaching it if you like.
   - type: textarea
     id: what
     attributes:
@@ -59,8 +59,8 @@ body:
   - type: input
     id: gateway
     attributes:
-      label: RS-485 gateway (model, and its protocol setting)
-      placeholder: e.g. Elfin EW11, protocol Modbus
+      label: How the AC is connected (USB adapter, ESPHome, or gateway model and its protocol setting)
+      placeholder: e.g. Elfin EW41B, protocol None, set up as socket://
   - type: input
     id: versions
     attributes:

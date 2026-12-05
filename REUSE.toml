@@ -3,5 +3,5 @@ version = 1
 
 [[annotations]]
 path = ["**/*.json", "**/*.md", "**/*.xml", "**/*.jpg", "**/*.png", "**/*.yml", "REUSE.toml", ".gitignore", "pytest.ini"]
-SPDX-FileCopyrightText = "2026 shaysudm"
+SPDX-FileCopyrightText = ["2026 shaysudm", "2026 Alexa-RR"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"

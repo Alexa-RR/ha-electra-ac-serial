@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Sensors: diagnostics, and the IFeel control status / source sensors."""
 from __future__ import annotations
@@ -29,6 +30,8 @@ from .registers import (
     ODU_FAULTS,
     fault_state,
 )
+
+PARALLEL_UPDATES = 0  # read only, updated by the coordinator
 
 IFEEL_SOURCES = ["off", "home_assistant", "remote", "unknown", "on"]
 

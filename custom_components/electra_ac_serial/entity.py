@@ -1,8 +1,10 @@
 # SPDX-FileCopyrightText: 2026 shaysudm
+# SPDX-FileCopyrightText: 2026 Alexa-RR
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Base entity."""
 from __future__ import annotations
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -47,6 +49,13 @@ class ElectraEntity(CoordinatorEntity[ElectraCoordinator]):
             model=MODEL,
             **_identity_info(coordinator.identity),
         )
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to changing the entity ID in place (Home Assistant 2026.11+). Nothing here is keyed on the entity's
+        own ID: the history reads self.entity_id when it records."""
+        if (parent := getattr(super(), "async_entity_id_changed", None)) is not None:
+            parent(old_entity_id)
 
     def _request(self, action: str, **details) -> None:
         """Record a service call in the history, with where it came from (the context Home Assistant set for it)."""

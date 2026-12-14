@@ -4,8 +4,6 @@
 import pytest
 
 from custom_components.electra_ac_serial.registers import (
-    DEFAULT_FAN,
-    DEFAULT_SETPOINT,
     FAN_HIGH,
     FAN_LOW,
     FAN_MEDIUM,
@@ -16,6 +14,7 @@ from custom_components.electra_ac_serial.registers import (
     MODE_OFF,
     REG_MODE,
     REG_SETPOINT,
+    MissingSetting,
     Overrides,
     Status,
     WriteRequest,
@@ -117,9 +116,36 @@ def test_turn_on_uses_one_block_with_current_values():
     assert plan.writes == [(REG_MODE, [MODE_COOL, FAN_HIGH, 26])]
 
 
-def test_turn_on_with_invalid_standby_values_falls_back():
-    plan = plan_write(status(MODE_OFF, None, None), Overrides(), WriteRequest(mode=MODE_COOL))
-    assert plan.writes == [(REG_MODE, [MODE_COOL, DEFAULT_FAN, DEFAULT_SETPOINT])]
+@pytest.mark.parametrize(("fan", "setpoint", "missing"), [(None, 26, "fan"), (FAN_HIGH, None, "setpoint")])
+def test_turn_on_with_invalid_standby_value_is_refused(fan, setpoint, missing):
+    # no default is written for a value the unit does not report; the user has to choose it first
+    with pytest.raises(MissingSetting) as err:
+        plan_write(status(MODE_OFF, fan, setpoint), Overrides(), WriteRequest(mode=MODE_COOL))
+    assert err.value.setting == missing
+
+
+def test_turn_on_with_invalid_standby_values_chosen_meanwhile():
+    plan = plan_write(status(MODE_OFF, None, None), Overrides(FAN_LOW, 22), WriteRequest(mode=MODE_COOL))
+    assert plan.writes == [(REG_MODE, [MODE_COOL, FAN_LOW, 22])]
+    plan = plan_write(status(MODE_OFF, None, None), Overrides(), WriteRequest(mode=MODE_HEAT, fan=FAN_HIGH, setpoint=27))
+    assert plan.writes == [(REG_MODE, [MODE_HEAT, FAN_HIGH, 27])]
+
+
+def test_running_with_unknown_fan_setpoint_alone_is_written():
+    # FC6 to the setpoint register leaves the fan alone
+    assert plan_write(status(MODE_COOL, None, 24), Overrides(), WriteRequest(setpoint=22)).writes == [(REG_SETPOINT, [22])]
+    assert plan_write(status(MODE_COOL, None, None), Overrides(), WriteRequest(setpoint=22)).writes == [(REG_SETPOINT, [22])]
+    assert plan_write(status(MODE_COOL, None, 24), Overrides(), WriteRequest(setpoint=24)).writes == []
+
+
+def test_running_with_unknown_value_block_write_is_refused():
+    with pytest.raises(MissingSetting, match="fan"):  # a mode change would also send the fan
+        plan_write(status(MODE_COOL, None, 24), Overrides(), WriteRequest(mode=MODE_HEAT))
+    with pytest.raises(MissingSetting, match="setpoint"):  # a fan change would also send the setpoint
+        plan_write(status(MODE_COOL, FAN_LOW, None), Overrides(), WriteRequest(fan=FAN_HIGH))
+    # once the user chose the missing value, the block goes out with it
+    plan = plan_write(status(MODE_COOL, None, 24), Overrides(), WriteRequest(fan=FAN_HIGH))
+    assert plan.writes == [(REG_MODE, [MODE_COOL, FAN_HIGH, 24])]
 
 
 def test_turn_on_with_new_setpoint_and_fan():
@@ -180,7 +206,8 @@ def test_merge_latest_wins():
 
 def test_with_overrides_only_in_standby():
     assert with_overrides(status(MODE_OFF, FAN_LOW, 20), Overrides(FAN_HIGH, 22)).setpoint == 22
-    assert with_overrides(status(MODE_OFF, None, None), Overrides()).fan == DEFAULT_FAN
+    shown = with_overrides(status(MODE_OFF, None, None), Overrides())
+    assert shown.fan is None and shown.setpoint is None  # unknown, not a made-up default
     assert with_overrides(status(MODE_COOL), Overrides(FAN_HIGH, 22)).setpoint == 24
 
 

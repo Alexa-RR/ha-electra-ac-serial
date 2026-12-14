@@ -330,6 +330,22 @@ async def test_the_unit_in_auto_is_shown_and_setpoint_and_fan_are_refused(hass, 
     assert state(hass, CLIMATE).state == "cool" and "auto" not in state(hass, CLIMATE).attributes["hvac_modes"]
 
 
+async def test_a_fan_the_unit_reports_out_of_range_is_not_overwritten(hass, setup, sim):
+    from homeassistant.exceptions import ServiceValidationError
+
+    coord = setup.runtime_data
+    sim.set_registers(mode=1, fan=9, setpoint=24)  # Cool, fan out of range
+    await coord.async_refresh()
+    assert state(hass, CLIMATE).attributes["fan_mode"] is None
+    with pytest.raises(ServiceValidationError) as err:  # a mode change would also send a fan speed
+        await hass.services.async_call("climate", "set_hvac_mode", {"entity_id": CLIMATE, "hvac_mode": "heat"}, blocking=True)
+    assert err.value.translation_key == "fan_unknown"
+    assert sim.writes == []
+    # a setpoint alone does not touch the fan
+    await hass.services.async_call("climate", "set_temperature", {"entity_id": CLIMATE, "temperature": 22}, blocking=True)
+    assert [(w.address, w.values) for w in sim.writes] == [(0x3302, [22])]
+
+
 async def test_turn_on_after_auto_does_not_write_auto(hass, setup, sim):
     coord = setup.runtime_data
     sim.set_registers(mode=3)

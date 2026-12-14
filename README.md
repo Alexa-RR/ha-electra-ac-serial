@@ -50,10 +50,13 @@ Needs Home Assistant **2026.11** or later.
 
 **With HACS:**
 
+In HACS, search for "Electra AC over serial", download it, restart Home Assistant and continue with step 3 below. Or
+open it directly:
+
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Alexa-RR&repository=ha-electra-ac-serial&category=integration)
 
-Or in HACS: the three dots -> Custom repositories -> add `https://github.com/Alexa-RR/ha-electra-ac-serial` with the
-type "Integration". Then download "Electra AC over serial", restart Home Assistant and continue with step 3 below.
+Until it is in the HACS catalog, add it as a custom repository first: the three dots -> Custom repositories -> add
+`https://github.com/Alexa-RR/ha-electra-ac-serial` with the type "Integration".
 
 **Manually:**
 1. Copy `custom_components/electra_ac_serial/` to `/config/custom_components/electra_ac_serial/`.
@@ -135,7 +138,7 @@ e.g. "009 (indoor unit 857071, S/N 1234567890)". Without unit 1 these fields are
 
 | Entity | Notes |
 |---|---|
-| Climate | modes off/cool/heat/dry/fan_only (no Auto: see "Why there is no Auto mode"; Auto is shown only while the unit is in it, set at the remote), fan low/medium/high/auto (what the remote offers; the unit stores Turbo and Very Low but ignores them), target 16-30 °C (step 1). Current temperature: the board's own sensor, or the chosen room sensor while IFeel control drives the unit (attribute `current_temperature_source`). In Heat the board's sensor reads the unit's own warm air (several degrees above the room), which is what the unit itself works from |
+| Climate | modes off/cool/heat/dry/fan_only (no Auto: see "Why there is no Auto mode"; Auto is shown only while the unit is in it, set at the remote), fan low/medium/high/auto (what the remote offers; the unit stores Turbo and Very Low but ignores them), target 16-30 °C (step 1). Current temperature: the board's own sensor, or the chosen room sensor while IFeel control drives the unit (attribute `current_temperature_source`). In Heat the board's sensor reads the unit's own warm air (several degrees above the room), which is what the unit itself works from. A fan speed or target the unit reports outside these ranges is shown as unknown, and a change that would also send it (turning on, a mode or fan change) is refused until you choose it: no default is written in its place |
 | Compressor state (diagnostic) | running / start pending / stopped less than 8 min ago / ready. The "8 minutes" is a timer in the unit (`0x4805` bit 10), not a lock: the unit itself only enforces about 3 minutes on and 3 minutes off. Reliable in Cool and Heat; "stopped less than 8 min ago" never shows in Heat (the unit has no 8-minute timer there). Attribute `note` |
 | Compressor running (diagnostic) | reliable in Cool and Heat; in Dry the flag can be set while the compressor draws little power; never set in Fan |
 | Coil temperature (diagnostic) | °C, medium-high confidence. Unavailable while the value is not plausible: outside -30 to 80 °C (the reading is a signed byte: a frozen coil reads below 0), or, in Cool with the compressor running (not in defrost), more than 3 °C above the room. Heat (the board reads warm air), Dry and Auto are not compared with the room. In Heat the coil normally reaches 53-62 °C; the limits are `COIL_MIN` / `COIL_MAX` in `registers.py` |

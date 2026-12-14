@@ -16,7 +16,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
 from homeassistant.core import Context, Event as HassEvent, EventStateChangedData, HomeAssistant, State, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -81,6 +81,7 @@ from .registers import (
     STATUS_COUNT,
     Identity,
     Internal,
+    MissingSetting,
     Overrides,
     Status,
     WriteRequest,
@@ -482,6 +483,8 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
         except (ModbusError, ValueError) as err:
             asked = {k: v for k, v in asdict(request).items() if v is not None}
             self.debug.record({"request_failed": str(err), "request": asked})
+            if isinstance(err, MissingSetting):  # nothing was written; the user has to choose the value first
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key=f"{err.setting}_unknown") from err
             raise HomeAssistantError(f"Cannot control the AC: {err}") from err
 
     async def _apply_write(self, request: WriteRequest) -> None:

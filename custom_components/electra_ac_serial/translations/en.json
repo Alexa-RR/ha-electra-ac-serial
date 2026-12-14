@@ -288,6 +288,12 @@
     },
     "port_in_use": {
       "message": "The connection {error} is already in use by another integration with different settings."
+    },
+    "fan_unknown": {
+      "message": "The AC reports a fan speed Home Assistant does not know, so the change was not sent (it would also have set the fan). Choose a fan speed first."
+    },
+    "setpoint_unknown": {
+      "message": "The AC reports a target temperature Home Assistant does not know, so the change was not sent (it would also have set the temperature). Set the target temperature first."
     }
   }
 }

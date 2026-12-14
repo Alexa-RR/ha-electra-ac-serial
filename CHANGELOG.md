@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+* No default fan speed or setpoint is written anymore. When the unit reports a fan speed or setpoint outside the known
+  range, turning on, a mode change or a fan change (which send mode, fan and setpoint together) is refused with an
+  error asking to choose the missing value first, instead of writing Medium or 24 °C. A setpoint change alone is still
+  sent (it does not touch the fan). In Standby, such a value is shown as unknown instead of the default.
+* README: install through the HACS catalog search first.
+
 ## 1.0.1
 
 * Manifest category `climate.heat_pumps_air_conditioning`.

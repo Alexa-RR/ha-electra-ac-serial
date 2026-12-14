@@ -63,12 +63,15 @@ async def test_network_form_has_no_prefilled_host_and_creates_entry(hass, sim):
     assert k["port"].default() == 8899 and k["framer"].default() == "socket" and k["name"].default() == "AC"
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], network(sim, host=" 127.0.0.1 "))
-    # the internal cells are usable: a second screen for the IFeel room sensors
+    # the internal cells are usable: IFeel control can be switched on, then its room sensors are chosen
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "ifeel"
+    assert keys(result)["ifeel_enabled"].default() is False
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"ifeel_enabled": True})
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "sensors"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"ifeel_sensors": ["sensor.bedroom"]})
     assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "AC"
     assert result["data"] == {"type": "network", "host": "127.0.0.1", "port": sim.port, "framer": "socket"}
-    assert result["options"] == {"ifeel_sensors": ["sensor.bedroom"]}
+    assert result["options"] == {"ifeel_enabled": True, "ifeel_sensors": ["sensor.bedroom"]}
     assert result["result"].unique_id == BOARD_SERIAL
     assert sim.writes == []
 
@@ -77,7 +80,7 @@ async def test_network_rtu_over_tcp(hass, sim):
     sim.framing = "rtu"
     result = await start(hass, "network")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], network(sim, framer="rtu"))
-    assert result["step_id"] == "sensors"
+    assert result["step_id"] == "ifeel"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["data"]["framer"] == "rtu"
 
@@ -87,11 +90,11 @@ async def test_serial_port_creates_entry(hass, sim):
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "serial"
     assert set(keys(result)) == {"device", "name", "line"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], serial(sim, name="Living Room AC"))
-    assert result["step_id"] == "sensors"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "ifeel"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # left off: no sensors screen
     assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Living Room AC"
     assert result["data"] == {"type": "serial", "device": f"socket://127.0.0.1:{sim.port}", "baudrate": 9600}
-    assert result["options"] == {"ifeel_sensors": []}
+    assert result["options"] == {"ifeel_enabled": False}
     assert result["result"].unique_id == BOARD_SERIAL
 
 
@@ -110,7 +113,7 @@ async def test_unusable_internal_cells_give_a_warning_then_create_the_entry(hass
     result = await hass.config_entries.flow.async_configure(result["flow_id"], network(sim))
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "no_slave1"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] is FlowResultType.CREATE_ENTRY and result["options"] == {}
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["options"] == {"ifeel_enabled": False}
     assert result["result"].unique_id is None  # no identity block without unit 1
     assert sim.writes == []
 
@@ -119,7 +122,7 @@ async def test_one_all_ffff_status_reply_is_retried(hass, sim):
     sim.ffff_next = 1
     result = await start(hass, "network")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], network(sim))
-    assert result["step_id"] == "sensors"
+    assert result["step_id"] == "ifeel"
 
 
 async def test_only_ffff_is_an_invalid_response(hass, sim, monkeypatch):
@@ -157,7 +160,7 @@ async def test_no_answer_shows_the_troubleshooting_screen_then_the_form_again(ha
     assert keys(result)[field].description["suggested_value"] == answers[field]  # the answers are kept
     sim.unit_control = 160  # fixed (the wires): submitting again works
     result = await hass.config_entries.flow.async_configure(result["flow_id"], answers)
-    assert result["step_id"] == "sensors"
+    assert result["step_id"] == "ifeel"
 
 
 async def test_port_in_use_with_other_settings(hass, sim):
@@ -285,28 +288,31 @@ async def test_options_flow(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA)
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scan_interval": 20, "ifeel_enabled": True}
+    )
+    # IFeel control on: its settings are on a second page
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "ifeel"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "scan_interval": 20,
-            "ifeel": {
-                "ifeel_sensors": ["sensor.bedroom"],
-                "cold_tolerance": 0.3,
-                "hot_tolerance": 0.7,
-                "keepalive": 120,
-                "min_off": "timer",
-                "stale_minutes": 30,
-                "coil_limit": 5,
-                "max_run": 45,
-                "remote_off_on_keeps": True,
-                "shabbat_pauses": True,
-            },
+            "ifeel_sensors": ["sensor.bedroom"],
+            "cold_tolerance": 0.3,
+            "hot_tolerance": 0.7,
+            "keepalive": 120,
+            "min_off": "timer",
+            "stale_minutes": 30,
+            "coil_limit": 5,
+            "max_run": 45,
+            "remote_off_on_keeps": True,
+            "shabbat_pauses": True,
             "unsafe": {"allow_without_coil_protection": False, "override_max_run": 10},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     data = result["data"]
+    assert "unsafe" not in data and data["ifeel_enabled"] is True
     assert data["scan_interval"] == 20 and data["ifeel_sensors"] == ["sensor.bedroom"]
     assert data["hot_tolerance"] == 0.7 and data["keepalive"] == 120 and data["allow_without_coil_protection"] is False
     assert data["remote_off_on_keeps"] is True and data["shabbat_pauses"] is True
@@ -317,11 +323,12 @@ async def test_options_flow_refuses_values_out_of_range(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA)
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": 10, "ifeel_enabled": True})
     ifeel = {"cold_tolerance": 0.5, "hot_tolerance": 0.5, "keepalive": 180, "min_off": "timer", "stale_minutes": 30,
              "coil_limit": 2, "max_run": 45}  # coil limit below the 3 °C floor
     with pytest.raises(Exception):
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 10, "ifeel": ifeel, "unsafe": {"allow_without_coil_protection": False, "override_max_run": 10}}
+            result["flow_id"], {**ifeel, "unsafe": {"allow_without_coil_protection": False, "override_max_run": 10}}
         )
 
 
@@ -329,4 +336,19 @@ async def test_options_have_no_connection_fields(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA)
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert set(keys(result)) == {"scan_interval", "ifeel", "unsafe"}
+    assert set(keys(result)) == {"scan_interval", "ifeel_enabled"}  # the IFeel settings only when it is switched on
+
+
+async def test_options_with_ifeel_off_skip_its_settings_and_keep_them(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=ENTRY_DATA, minor_version=2,
+        options={"ifeel_enabled": True, "ifeel_sensors": ["sensor.bedroom"], "hot_tolerance": 0.7},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert keys(result)["ifeel_enabled"].default() is True
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": 15, "ifeel_enabled": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # no IFeel page
+    assert result["data"] == {
+        "scan_interval": 15, "ifeel_enabled": False, "ifeel_sensors": ["sensor.bedroom"], "hot_tolerance": 0.7,
+    }  # kept for when it is switched on again

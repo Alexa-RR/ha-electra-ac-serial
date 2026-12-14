@@ -7,6 +7,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -31,6 +32,7 @@ from .const import (
     CONF_HEAT_COIL_LIMIT,
     CONF_HEAT_MIN_OFF,
     CONF_HOT_TOLERANCE,
+    CONF_IFEEL_ENABLED,
     CONF_IFEEL_SENSORS,
     CONF_KEEPALIVE,
     CONF_MAX_RUN,
@@ -112,6 +114,11 @@ class AcData:
     raw_status: Status | None = None  # the unit's own values
 
 
+def ifeel_enabled(options: Mapping[str, Any]) -> bool:
+    """IFeel control switched on in the setup or the options (entries made before 1.0.2 are migrated)."""
+    return bool(options.get(CONF_IFEEL_ENABLED, False))
+
+
 def ifeel_options(options: dict[str, Any]) -> dict[str, Any]:
     return {key: options.get(key, default) for key, default in IFEEL_DEFAULTS.items()}
 
@@ -167,7 +174,10 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
         self._writer = WriteCoalescer(self._apply_write, MIN_WRITE_INTERVAL)
         # IFeel control
         self.ifeel = IFeelController(ifeel_config(entry.options), time.monotonic)
-        self.ifeel_sensors: list[str] = list(ifeel_options(entry.options)[CONF_IFEEL_SENSORS])
+        self.ifeel_enabled = ifeel_enabled(entry.options)
+        self.ifeel_sensors: list[str] = (
+            list(ifeel_options(entry.options)[CONF_IFEEL_SENSORS]) if self.ifeel_enabled else []
+        )
         self.room_sensor: str | None = None
         self._unsub_sensor = None
         self._ifeel_lock = asyncio.Lock()
@@ -188,6 +198,12 @@ class ElectraCoordinator(DataUpdateCoordinator[AcData]):
         """After the first poll: restore the chosen room sensor and IFeel control (decided: restored after a restart)."""
         stored = await self._store.async_load() or {}
         self.debug.record({"event": "integration_start", "stored": stored})
+        if not self.ifeel_enabled:
+            # Switched off in the options: the old integration handed IFeel back before the reload. Forget the
+            # "IFeel control" switch, so that switching the feature on again does not start controlling by itself.
+            if stored.get("enabled"):
+                await self._store.async_save({**stored, "enabled": False})  # the chosen room sensor is kept
+            return
         sensor = stored.get("sensor")
         if sensor not in self.ifeel_sensors:
             sensor = self.ifeel_sensors[0] if len(self.ifeel_sensors) == 1 else None

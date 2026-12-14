@@ -76,11 +76,14 @@ Until it is in the HACS catalog, add it as a custom repository first: the three 
    infrared integration for the same AC, choose another name). The Modbus unit ID (160) is fixed.
    The connection is checked (status block, a few tries). If the port opens but the AC does not answer, a
    troubleshooting screen lists what to check (wiring, speed, the gateway's protocol) and goes back to the form.
-   Then the AC's internal status cells (Modbus unit 1) are checked. If they can be read, a second screen asks for the
-   room sensors to offer for IFeel control (can be left empty). If not, a warning says that IFeel control is not
-   available (it can be allowed in the options, "Not recommended", at your own risk), and the setup finishes.
-4. Options (Configure on the integration): polling interval (default 10 s, 5-300), and the IFeel control settings
-   (below).
+   Then the AC's internal status cells (Modbus unit 1) are checked. If they can be read, a second screen offers
+   IFeel control (off by default); switched on, a third screen asks for the room sensors to offer for it (can be left
+   empty). If not, a warning says that IFeel control is not available (it can be allowed in the options, "Not
+   recommended", at your own risk), and the setup finishes.
+4. Options (Configure on the integration): polling interval (default 10 s, 5-300) and IFeel control on or off. While
+   it is on, a second page has its settings (below). While it is off, the integration has no IFeel control entities
+   and no IFeel settings are shown; the settings are kept for when it is switched on again. Switching it off hands
+   IFeel back to the unit. Entries set up before 1.0.2 keep it on if room sensors were offered for it.
 5. To move the AC to another port or gateway: the entry's menu (three dots) -> Reconfigure. The new connection is
    checked first (and must reach the same AC); the integration then reconnects (IFeel is handed back through the old
    connection first).
@@ -183,7 +186,7 @@ it).
 Lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit, without the setpoint writes
 that make the wall controller beep. The full design, every rule and the reasons are in [`docs/IFEEL_DESIGN.md`](docs/IFEEL_DESIGN.md).
 
-**Setting it up:** in the options, choose the room sensors to offer ("Room sensors offered"; to combine rooms, create a
+**Setting it up:** in the options, switch "IFeel control" on, then choose the room sensors to offer ("Room sensors offered"; to combine rooms, create a
 "Combine the state of several sensors" helper and offer that). On the device page, pick the room in "IFeel room sensor"
 (chosen automatically when only one is offered) and switch "IFeel control" on. The choice and the switch are restored
 after a restart.

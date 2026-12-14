@@ -42,6 +42,8 @@ INTERNAL_MAX_FAILURES = 3
 INTERNAL_RETRY_INTERVAL = 300  # seconds
 
 # --- IFeel control options (IFEEL_DESIGN.md) -------------------------------------------------------------------------
+CONF_IFEEL_ENABLED = "ifeel_enabled"  # IFeel control offered at all: its entities and options exist only when on
+IFEEL_ENTITY_KEYS = ("ifeel_control", "ifeel_room_sensor", "ifeel_status")  # the entities that exist only when on
 CONF_IFEEL_SENSORS = "ifeel_sensors"  # the temperature sensors offered in the "IFeel room sensor" select
 CONF_COLD_TOLERANCE = "cold_tolerance"
 CONF_HOT_TOLERANCE = "hot_tolerance"
@@ -56,7 +58,6 @@ CONF_ALLOW_NO_COIL = "allow_without_coil_protection"
 CONF_OVERRIDE_MAX_RUN = "override_max_run"
 CONF_REMOTE_OFF_ON_KEEPS = "remote_off_on_keeps"  # the remote turning the AC off / on pauses IFeel control
 CONF_SHABBAT_PAUSES = "shabbat_pauses"  # Shabbat mode pauses IFeel control
-SECTION_IFEEL = "ifeel"
 SECTION_UNSAFE = "unsafe"
 MIN_OFF_TIMER = "timer"
 

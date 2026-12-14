@@ -180,7 +180,9 @@ thermostat, and switches Modbus IFeel off inside the unit; switching Shabbat off
 
 ## Settings
 
-All in the integration's options ("Configure"), section "IFeel control" unless noted:
+All in the integration's options ("Configure"), on the "IFeel control" page, shown only while the "IFeel control"
+option is on (off: no IFeel control entities, the settings are kept). "Not recommended" settings are in a collapsed
+section on that page:
 
 | Setting | Default | Range |
 |---|---|---|

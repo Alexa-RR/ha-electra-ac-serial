@@ -6,6 +6,11 @@
   range, turning on, a mode change or a fan change (which send mode, fan and setpoint together) is refused with an
   error asking to choose the missing value first, instead of writing Medium or 24 °C. A setpoint change alone is still
   sent (it does not touch the fan). In Standby, such a value is shown as unknown instead of the default.
+* IFeel control is now an option, off by default for new setups. The setup asks whether to use it (and only then for
+  its room sensors); the options show its settings on a second page only while it is on. While it is off, the
+  "IFeel control" switch, "IFeel room sensor" select and "IFeel control status" sensor are not created (left-over ones
+  are removed), and switching it off hands IFeel back to the unit. Its settings are kept for when it is switched on
+  again. Existing entries are migrated (config entry 1.2): IFeel control stays on if room sensors were offered for it.
 * README: install through the HACS catalog search first.
 
 ## 1.0.1

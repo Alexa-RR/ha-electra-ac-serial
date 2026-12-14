@@ -75,15 +75,8 @@ async def test_initial_state(hass, setup, sim):
 async def test_entities_are_diagnostic_and_on_one_device(hass, setup):
     registry = er.async_get(hass)
     entries = er.async_entries_for_config_entry(registry, setup.entry_id)
-    assert len(entries) == 20
-    controls = {
-        CLIMATE,
-        "switch.ac_modbus_shabbat_mode",
-        "switch.ac_modbus_sleep_mode",
-        "switch.ac_modbus_ifeel_control",
-        "select.ac_modbus_ifeel_room_sensor",
-        "sensor.ac_modbus_ifeel_control_status",
-    }
+    assert len(entries) == 17  # IFeel control is off: no switch, select or status sensor for it
+    controls = {CLIMATE, "switch.ac_modbus_shabbat_mode", "switch.ac_modbus_sleep_mode"}
     assert {e.entity_id for e in entries if e.entity_category is None} == controls
     others = [e for e in entries if e.entity_id not in controls]
     assert all(e.entity_category.value == "diagnostic" for e in others)

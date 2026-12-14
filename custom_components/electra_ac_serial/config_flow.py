@@ -43,6 +43,7 @@ from .const import (
     CONF_HEAT_COIL_LIMIT,
     CONF_HEAT_MIN_OFF,
     CONF_HOT_TOLERANCE,
+    CONF_IFEEL_ENABLED,
     CONF_IFEEL_SENSORS,
     CONF_KEEPALIVE,
     CONF_MAX_RUN,
@@ -64,7 +65,6 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_OFF_TIMER,
     MIN_SCAN_INTERVAL,
-    SECTION_IFEEL,
     SECTION_UNSAFE,
 )
 from .modbus import (
@@ -104,6 +104,12 @@ class Probe:
 
     slave1_usable: bool  # the internal cells (unit 1) answer and look right: IFeel control is available
     board_serial: str | None  # the controller board's barcode (unit 1 identity block), the entry's unique ID
+
+
+def _number(lo: float, hi: float, step: float, unit: str) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(min=lo, max=hi, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
+    )
 
 
 def _sensors_selector() -> EntitySelector:
@@ -202,6 +208,7 @@ def _without_name(schema: vol.Schema) -> vol.Schema:
 
 class ElectraConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    MINOR_VERSION = 2  # 1.2: options[ifeel_enabled]
 
     def __init__(self) -> None:
         self._title = DEFAULT_NAME
@@ -272,13 +279,22 @@ class ElectraConfigFlow(ConfigFlow, domain=DOMAIN):
             )
         return self.async_show_form(step_id=f"troubleshoot_{kind}", data_schema=vol.Schema({}))
 
+    async def async_step_ifeel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The internal cells are usable, so IFeel control is available: switch it on (then choose its sensors)."""
+        if user_input is not None:
+            if user_input.get(CONF_IFEEL_ENABLED):
+                return await self.async_step_sensors()
+            return self.async_create_entry(title=self._title, data=self._data, options={CONF_IFEEL_ENABLED: False})
+        schema = vol.Schema({vol.Required(CONF_IFEEL_ENABLED, default=False): BooleanSelector()})
+        return self.async_show_form(step_id="ifeel", data_schema=schema)
+
     async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The internal cells are usable: choose the room sensors offered for IFeel control (can be left empty)."""
+        """IFeel control switched on: choose the room sensors offered for it (can be left empty)."""
         if user_input is not None:
             return self.async_create_entry(
                 title=self._title,
                 data=self._data,
-                options={CONF_IFEEL_SENSORS: user_input.get(CONF_IFEEL_SENSORS, [])},
+                options={CONF_IFEEL_ENABLED: True, CONF_IFEEL_SENSORS: user_input.get(CONF_IFEEL_SENSORS, [])},
             )
         schema = vol.Schema({vol.Optional(CONF_IFEEL_SENSORS, default=[]): _sensors_selector()})
         return self.async_show_form(step_id="sensors", data_schema=schema)
@@ -286,7 +302,7 @@ class ElectraConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_no_slave1(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The internal cells cannot be read: a warning (IFeel control not available), then create the entry."""
         if user_input is not None:
-            return self.async_create_entry(title=self._title, data=self._data)
+            return self.async_create_entry(title=self._title, data=self._data, options={CONF_IFEEL_ENABLED: False})
         return self.async_show_form(step_id="no_slave1", data_schema=vol.Schema({}))
 
     # -- internals ----------------------------------------------------------------------------------------------
@@ -360,7 +376,7 @@ class ElectraConfigFlow(ConfigFlow, domain=DOMAIN):
         self._title = user_input.get(CONF_NAME, DEFAULT_NAME).strip() or DEFAULT_NAME
         self._data = data
         self._probe = probe
-        return await (self.async_step_sensors() if probe.slave1_usable else self.async_step_no_slave1())
+        return await (self.async_step_ifeel() if probe.slave1_usable else self.async_step_no_slave1())
 
     @staticmethod
     @callback
@@ -375,14 +391,39 @@ def _match_keys(data: Any) -> dict[str, Any]:
 
 
 class ElectraOptionsFlow(OptionsFlow):
-    """Polling interval, and the IFeel control settings (docs/IFEEL_DESIGN.md). Stored flat in the entry's options. The
+    """Polling interval and the IFeel control switch; when IFeel control is on, a second step with its settings
+    (docs/IFEEL_DESIGN.md). Stored flat in the entry's options; the IFeel settings are kept while it is off. The
     connection is changed with "Reconfigure" (async_step_reconfigure)."""
 
+    def __init__(self) -> None:
+        self._general: dict[str, Any] = {}
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        options = self.config_entry.options
         if user_input is not None:
-            data = {CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL])}
-            for section_key in (SECTION_IFEEL, SECTION_UNSAFE):
-                data.update(user_input.get(section_key, {}))
+            self._general = {
+                CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                CONF_IFEEL_ENABLED: bool(user_input[CONF_IFEEL_ENABLED]),
+            }
+            if self._general[CONF_IFEEL_ENABLED]:
+                return await self.async_step_ifeel()
+            return self.async_create_entry(data={**options, **self._general})
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SCAN_INTERVAL, default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                ): _number(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL, 1, "s"),
+                vol.Required(CONF_IFEEL_ENABLED, default=bool(options.get(CONF_IFEEL_ENABLED))): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_ifeel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        options = self.config_entry.options
+        if user_input is not None:
+            data = {**options, **self._general, **user_input}
+            data.update(data.pop(SECTION_UNSAFE, {}))
             for key in (
                 CONF_KEEPALIVE, CONF_STALE_MINUTES, CONF_COIL_LIMIT, CONF_HEAT_COIL_LIMIT, CONF_MAX_RUN,
                 CONF_OVERRIDE_MAX_RUN,
@@ -390,20 +431,13 @@ class ElectraOptionsFlow(OptionsFlow):
                 data[key] = int(data[key])
             return self.async_create_entry(data=data)
 
-        options = self.config_entry.options
         o = {key: options.get(key, default) for key, default in IFEEL_DEFAULTS.items()}
-
-        def number(lo: float, hi: float, step: float, unit: str) -> NumberSelector:
-            return NumberSelector(
-                NumberSelectorConfig(min=lo, max=hi, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
-            )
-
-        ifeel_schema = vol.Schema(
+        schema = vol.Schema(
             {
                 vol.Optional(CONF_IFEEL_SENSORS, default=o[CONF_IFEEL_SENSORS]): _sensors_selector(),
-                vol.Required(CONF_COLD_TOLERANCE, default=o[CONF_COLD_TOLERANCE]): number(0.1, 3, 0.1, "°C"),
-                vol.Required(CONF_HOT_TOLERANCE, default=o[CONF_HOT_TOLERANCE]): number(0.1, 3, 0.1, "°C"),
-                vol.Required(CONF_KEEPALIVE, default=o[CONF_KEEPALIVE]): number(60, 300, 10, "s"),
+                vol.Required(CONF_COLD_TOLERANCE, default=o[CONF_COLD_TOLERANCE]): _number(0.1, 3, 0.1, "°C"),
+                vol.Required(CONF_HOT_TOLERANCE, default=o[CONF_HOT_TOLERANCE]): _number(0.1, 3, 0.1, "°C"),
+                vol.Required(CONF_KEEPALIVE, default=o[CONF_KEEPALIVE]): _number(60, 300, 10, "s"),
                 vol.Required(CONF_MIN_OFF, default=str(o[CONF_MIN_OFF])): SelectSelector(
                     SelectSelectorConfig(
                         options=[MIN_OFF_TIMER, "3", "4", "5", "6", "7", "8"],
@@ -418,27 +452,23 @@ class ElectraOptionsFlow(OptionsFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(CONF_STALE_MINUTES, default=o[CONF_STALE_MINUTES]): number(5, 120, 1, "min"),
-                vol.Required(CONF_COIL_LIMIT, default=o[CONF_COIL_LIMIT]): number(3, 10, 1, "°C"),
-                vol.Required(CONF_HEAT_COIL_LIMIT, default=o[CONF_HEAT_COIL_LIMIT]): number(60, 75, 1, "°C"),
-                vol.Required(CONF_MAX_RUN, default=o[CONF_MAX_RUN]): number(15, 120, 1, "min"),
+                vol.Required(CONF_STALE_MINUTES, default=o[CONF_STALE_MINUTES]): _number(5, 120, 1, "min"),
+                vol.Required(CONF_COIL_LIMIT, default=o[CONF_COIL_LIMIT]): _number(3, 10, 1, "°C"),
+                vol.Required(CONF_HEAT_COIL_LIMIT, default=o[CONF_HEAT_COIL_LIMIT]): _number(60, 75, 1, "°C"),
+                vol.Required(CONF_MAX_RUN, default=o[CONF_MAX_RUN]): _number(15, 120, 1, "min"),
                 vol.Required(CONF_REMOTE_OFF_ON_KEEPS, default=o[CONF_REMOTE_OFF_ON_KEEPS]): BooleanSelector(),
                 vol.Required(CONF_SHABBAT_PAUSES, default=o[CONF_SHABBAT_PAUSES]): BooleanSelector(),
+                vol.Required(SECTION_UNSAFE): section(
+                    vol.Schema(
+                        {
+                            vol.Required(CONF_ALLOW_NO_COIL, default=o[CONF_ALLOW_NO_COIL]): BooleanSelector(),
+                            vol.Required(CONF_OVERRIDE_MAX_RUN, default=o[CONF_OVERRIDE_MAX_RUN]): _number(
+                                5, 30, 1, "min"
+                            ),
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
             }
         )
-        unsafe_schema = vol.Schema(
-            {
-                vol.Required(CONF_ALLOW_NO_COIL, default=o[CONF_ALLOW_NO_COIL]): BooleanSelector(),
-                vol.Required(CONF_OVERRIDE_MAX_RUN, default=o[CONF_OVERRIDE_MAX_RUN]): number(5, 30, 1, "min"),
-            }
-        )
-        schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_SCAN_INTERVAL, default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-                ): number(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL, 1, "s"),
-                vol.Required(SECTION_IFEEL): section(ifeel_schema, {"collapsed": False}),
-                vol.Required(SECTION_UNSAFE): section(unsafe_schema, {"collapsed": True}),
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="ifeel", data_schema=schema)

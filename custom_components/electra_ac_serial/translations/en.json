@@ -65,9 +65,19 @@
         "title": "The air conditioner does not answer",
         "description": "The gateway accepted the connection, but the air conditioner did not answer. Check that:\n\n- the protocol matches the gateway: \"Modbus TCP\" for an Elfin set to \"Modbus\", \"Modbus RTU over TCP\" for one on \"None\";\n- the gateway's serial settings are 9600 8N1;\n- the RS-485 wires go to the AC's Modbus terminals, A to A and B to B (try swapping them).\n\nSubmit to go back to the form and try again."
       },
+      "ifeel": {
+        "title": "IFeel control",
+        "description": "The air conditioner's internal status cells can be read, so IFeel control is available: it lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit. Experimental. Leave it off if you do not need it; you can switch it on later in the options.",
+        "data": {
+          "ifeel_enabled": "IFeel control"
+        },
+        "data_description": {
+          "ifeel_enabled": "Off: no IFeel control entities and no IFeel settings. On: the IFeel control switch, room sensor select and status sensor are added, and its settings are shown on the next page."
+        }
+      },
       "sensors": {
         "title": "IFeel room sensors",
-        "description": "The air conditioner's internal status cells can be read, so IFeel control is available: it lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit. Choose the temperature sensors to offer for it. You can leave this empty and change it later in the options.",
+        "description": "Choose the temperature sensors to offer for IFeel control. You can leave this empty and change it later in the options.",
         "data": {
           "ifeel_sensors": "Room sensors offered"
         }
@@ -94,41 +104,45 @@
         "title": "Options",
         "description": "Unofficial integration, provided as is, without any warranty. Use at your own risk.",
         "data": {
-          "scan_interval": "Polling interval (seconds)"
+          "scan_interval": "Polling interval (seconds)",
+          "ifeel_enabled": "IFeel control"
+        },
+        "data_description": {
+          "ifeel_enabled": "Off: no IFeel control entities and no IFeel settings. On: the IFeel control switch, room sensor select and status sensor are added, and its settings are shown on the next page."
+        }
+      },
+      "ifeel": {
+        "title": "IFeel control",
+        "description": "IFeel control lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit. Switch it on with the \"IFeel control\" switch and choose the room with the \"IFeel room sensor\" select on the device page. Tested in Cool and Heat. Not used in Dry and Fan: the AC uses its own sensor there. Auto is not supported. Experimental: use at your own risk.",
+        "data": {
+          "ifeel_sensors": "Room sensors offered",
+          "cold_tolerance": "Cold tolerance",
+          "hot_tolerance": "Hot tolerance",
+          "keepalive": "Keep-alive interval",
+          "min_off": "Minimum time between compressor stop and start in Cool",
+          "heat_min_off": "Minimum time between compressor stop and start in Heat",
+          "stale_minutes": "Room sensor silent for",
+          "coil_limit": "Coil freeze protection limit",
+          "heat_coil_limit": "Coil overheat protection limit in Heat",
+          "max_run": "Maximum compressor run time",
+          "remote_off_on_keeps": "Keep IFeel control when the remote turns the AC off and on",
+          "shabbat_pauses": "Keep IFeel control through Shabbat mode"
+        },
+        "data_description": {
+          "ifeel_sensors": "The temperature sensors that can be chosen in the \"IFeel room sensor\" select. To combine several rooms, create a \"Combine the state of several sensors\" helper and offer that.",
+          "cold_tolerance": "How far below the target the room must be before the AC is told to stop cooling (or to start heating).",
+          "hot_tolerance": "How far above the target the room must be before the AC is told to start cooling (or to stop heating).",
+          "keepalive": "How often IFeel is refreshed in the AC. IFeel switches itself off about 7 minutes after the last refresh; above about 210 seconds a single missed refresh lets it switch off until the next one.",
+          "min_off": "Recommended: the AC's own 8-minute timer. A shorter time lets the compressor start sooner after a stop; not recommended.",
+          "heat_min_off": "The AC has no 8-minute timer in Heat, so this is timed from the compressor stop Home Assistant saw (after a restart: from the first reading). The AC itself waits about 3 minutes.",
+          "stale_minutes": "IFeel control stops when the room sensor has not reported for this long.",
+          "coil_limit": "When the indoor coil stays at or below this temperature for a minute while the compressor runs (Cool and Heat), the compressor is stopped. Lowering this limit risks the indoor coil freezing (icing up), which blocks the airflow and can damage the unit. Do not go below 3 °C.",
+          "heat_coil_limit": "When the indoor coil reaches this temperature while heating, the compressor is stopped. The AC normally keeps its coil at or below about 61-62 °C by itself, so this is a backstop for a fault.",
+          "max_run": "The compressor is stopped after running this long without a break, as a backstop.",
+          "remote_off_on_keeps": "Off: turning the AC off or on with the remote switches IFeel control off. On: it pauses while the AC is off and resumes when the remote turns it on again in the same mode; turned on in another mode, IFeel control switches off. Turning the AC off and on from Home Assistant always pauses and resumes.",
+          "shabbat_pauses": "Off: Shabbat mode (from the remote or Home Assistant) switches IFeel control off. On: IFeel control pauses while Shabbat mode is on (the AC uses its own sensor and nothing is sent to it) and resumes when Shabbat mode ends."
         },
         "sections": {
-          "ifeel": {
-            "name": "IFeel control",
-            "description": "IFeel control lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit. Switch it on with the \"IFeel control\" switch and choose the room with the \"IFeel room sensor\" select on the device page. Tested in Cool and Heat. Not used in Dry and Fan: the AC uses its own sensor there. Auto is not supported. Experimental: use at your own risk.",
-            "data": {
-              "ifeel_sensors": "Room sensors offered",
-              "cold_tolerance": "Cold tolerance",
-              "hot_tolerance": "Hot tolerance",
-              "keepalive": "Keep-alive interval",
-              "min_off": "Minimum time between compressor stop and start in Cool",
-              "heat_min_off": "Minimum time between compressor stop and start in Heat",
-              "stale_minutes": "Room sensor silent for",
-              "coil_limit": "Coil freeze protection limit",
-              "heat_coil_limit": "Coil overheat protection limit in Heat",
-              "max_run": "Maximum compressor run time",
-              "remote_off_on_keeps": "Keep IFeel control when the remote turns the AC off and on",
-              "shabbat_pauses": "Keep IFeel control through Shabbat mode"
-            },
-            "data_description": {
-              "ifeel_sensors": "The temperature sensors that can be chosen in the \"IFeel room sensor\" select. To combine several rooms, create a \"Combine the state of several sensors\" helper and offer that.",
-              "cold_tolerance": "How far below the target the room must be before the AC is told to stop cooling (or to start heating).",
-              "hot_tolerance": "How far above the target the room must be before the AC is told to start cooling (or to stop heating).",
-              "keepalive": "How often IFeel is refreshed in the AC. IFeel switches itself off about 7 minutes after the last refresh; above about 210 seconds a single missed refresh lets it switch off until the next one.",
-              "min_off": "Recommended: the AC's own 8-minute timer. A shorter time lets the compressor start sooner after a stop; not recommended.",
-              "heat_min_off": "The AC has no 8-minute timer in Heat, so this is timed from the compressor stop Home Assistant saw (after a restart: from the first reading). The AC itself waits about 3 minutes.",
-              "stale_minutes": "IFeel control stops when the room sensor has not reported for this long.",
-              "coil_limit": "When the indoor coil stays at or below this temperature for a minute while the compressor runs (Cool and Heat), the compressor is stopped. Lowering this limit risks the indoor coil freezing (icing up), which blocks the airflow and can damage the unit. Do not go below 3 °C.",
-              "heat_coil_limit": "When the indoor coil reaches this temperature while heating, the compressor is stopped. The AC normally keeps its coil at or below about 61-62 °C by itself, so this is a backstop for a fault.",
-              "max_run": "The compressor is stopped after running this long without a break, as a backstop.",
-              "remote_off_on_keeps": "Off: turning the AC off or on with the remote switches IFeel control off. On: it pauses while the AC is off and resumes when the remote turns it on again in the same mode; turned on in another mode, IFeel control switches off. Turning the AC off and on from Home Assistant always pauses and resumes.",
-              "shabbat_pauses": "Off: Shabbat mode (from the remote or Home Assistant) switches IFeel control off. On: IFeel control pauses while Shabbat mode is on (the AC uses its own sensor and nothing is sent to it) and resumes when Shabbat mode ends."
-            }
-          },
           "unsafe": {
             "name": "Not recommended",
             "description": "Use at your own risk.",
@@ -288,6 +302,12 @@
     },
     "port_in_use": {
       "message": "The connection {error} is already in use by another integration with different settings."
+    },
+    "fan_unknown": {
+      "message": "The AC reports a fan speed Home Assistant does not know, so the change was not sent (it would also have set the fan). Choose a fan speed first."
+    },
+    "setpoint_unknown": {
+      "message": "The AC reports a target temperature Home Assistant does not know, so the change was not sent (it would also have set the temperature). Set the target temperature first."
     }
   }
 }

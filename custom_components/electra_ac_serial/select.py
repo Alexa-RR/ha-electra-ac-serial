@@ -18,7 +18,8 @@ PARALLEL_UPDATES = 0  # the coordinator's writer queues, coalesces and spaces co
 async def async_setup_entry(
     hass: HomeAssistant, entry: ElectraConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities([IFeelRoomSensorSelect(entry.runtime_data, entry.entry_id, entry.title, "ifeel_room_sensor")])
+    if entry.runtime_data.ifeel_enabled:
+        async_add_entities([IFeelRoomSensorSelect(entry.runtime_data, entry.entry_id, entry.title, "ifeel_room_sensor")])
 
 
 class IFeelRoomSensorSelect(ElectraEntity, SelectEntity):

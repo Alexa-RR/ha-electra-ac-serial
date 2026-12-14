@@ -50,7 +50,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     entities: list[SwitchEntity] = [ElectraSwitch(coordinator, entry.entry_id, entry.title, d) for d in SWITCHES]
-    entities.append(IFeelControlSwitch(coordinator, entry.entry_id, entry.title, "ifeel_control"))
+    if coordinator.ifeel_enabled:
+        entities.append(IFeelControlSwitch(coordinator, entry.entry_id, entry.title, "ifeel_control"))
     async_add_entities(entities)
 
 

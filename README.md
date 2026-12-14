@@ -50,10 +50,13 @@ Needs Home Assistant **2026.11** or later.
 
 **With HACS:**
 
+In HACS, search for "Electra AC over serial", download it, restart Home Assistant and continue with step 3 below. Or
+open it directly:
+
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Alexa-RR&repository=ha-electra-ac-serial&category=integration)
 
-Or in HACS: the three dots -> Custom repositories -> add `https://github.com/Alexa-RR/ha-electra-ac-serial` with the
-type "Integration". Then download "Electra AC over serial", restart Home Assistant and continue with step 3 below.
+Until it is in the HACS catalog, add it as a custom repository first: the three dots -> Custom repositories -> add
+`https://github.com/Alexa-RR/ha-electra-ac-serial` with the type "Integration".
 
 **Manually:**
 1. Copy `custom_components/electra_ac_serial/` to `/config/custom_components/electra_ac_serial/`.
@@ -73,11 +76,14 @@ type "Integration". Then download "Electra AC over serial", restart Home Assista
    infrared integration for the same AC, choose another name). The Modbus unit ID (160) is fixed.
    The connection is checked (status block, a few tries). If the port opens but the AC does not answer, a
    troubleshooting screen lists what to check (wiring, speed, the gateway's protocol) and goes back to the form.
-   Then the AC's internal status cells (Modbus unit 1) are checked. If they can be read, a second screen asks for the
-   room sensors to offer for IFeel control (can be left empty). If not, a warning says that IFeel control is not
-   available (it can be allowed in the options, "Not recommended", at your own risk), and the setup finishes.
-4. Options (Configure on the integration): polling interval (default 10 s, 5-300), and the IFeel control settings
-   (below).
+   Then the AC's internal status cells (Modbus unit 1) are checked. If they can be read, a second screen offers
+   IFeel control (off by default); switched on, a third screen asks for the room sensors to offer for it (can be left
+   empty). If not, a warning says that IFeel control is not available (it can be allowed in the options, "Not
+   recommended", at your own risk), and the setup finishes.
+4. Options (Configure on the integration): polling interval (default 10 s, 5-300) and IFeel control on or off. While
+   it is on, a second page has its settings (below). While it is off, the integration has no IFeel control entities
+   and no IFeel settings are shown; the settings are kept for when it is switched on again. Switching it off hands
+   IFeel back to the unit. Entries set up before 1.0.2 keep it on if room sensors were offered for it.
 5. To move the AC to another port or gateway: the entry's menu (three dots) -> Reconfigure. The new connection is
    checked first (and must reach the same AC); the integration then reconnects (IFeel is handed back through the old
    connection first).
@@ -135,7 +141,7 @@ e.g. "009 (indoor unit 857071, S/N 1234567890)". Without unit 1 these fields are
 
 | Entity | Notes |
 |---|---|
-| Climate | modes off/cool/heat/dry/fan_only (no Auto: see "Why there is no Auto mode"; Auto is shown only while the unit is in it, set at the remote), fan low/medium/high/auto (what the remote offers; the unit stores Turbo and Very Low but ignores them), target 16-30 °C (step 1). Current temperature: the board's own sensor, or the chosen room sensor while IFeel control drives the unit (attribute `current_temperature_source`). In Heat the board's sensor reads the unit's own warm air (several degrees above the room), which is what the unit itself works from |
+| Climate | modes off/cool/heat/dry/fan_only (no Auto: see "Why there is no Auto mode"; Auto is shown only while the unit is in it, set at the remote), fan low/medium/high/auto (what the remote offers; the unit stores Turbo and Very Low but ignores them), target 16-30 °C (step 1). Current temperature: the board's own sensor, or the chosen room sensor while IFeel control drives the unit (attribute `current_temperature_source`). In Heat the board's sensor reads the unit's own warm air (several degrees above the room), which is what the unit itself works from. A fan speed or target the unit reports outside these ranges is shown as unknown, and a change that would also send it (turning on, a mode or fan change) is refused until you choose it: no default is written in its place |
 | Compressor state (diagnostic) | running / start pending / stopped less than 8 min ago / ready. The "8 minutes" is a timer in the unit (`0x4805` bit 10), not a lock: the unit itself only enforces about 3 minutes on and 3 minutes off. Reliable in Cool and Heat; "stopped less than 8 min ago" never shows in Heat (the unit has no 8-minute timer there). Attribute `note` |
 | Compressor running (diagnostic) | reliable in Cool and Heat; in Dry the flag can be set while the compressor draws little power; never set in Fan |
 | Coil temperature (diagnostic) | °C, medium-high confidence. Unavailable while the value is not plausible: outside -30 to 80 °C (the reading is a signed byte: a frozen coil reads below 0), or, in Cool with the compressor running (not in defrost), more than 3 °C above the room. Heat (the board reads warm air), Dry and Auto are not compared with the room. In Heat the coil normally reaches 53-62 °C; the limits are `COIL_MIN` / `COIL_MAX` in `registers.py` |
@@ -180,7 +186,7 @@ it).
 Lets a Home Assistant temperature sensor control the AC instead of the sensor in the unit, without the setpoint writes
 that make the wall controller beep. The full design, every rule and the reasons are in [`docs/IFEEL_DESIGN.md`](docs/IFEEL_DESIGN.md).
 
-**Setting it up:** in the options, choose the room sensors to offer ("Room sensors offered"; to combine rooms, create a
+**Setting it up:** in the options, switch "IFeel control" on, then choose the room sensors to offer ("Room sensors offered"; to combine rooms, create a
 "Combine the state of several sensors" helper and offer that). On the device page, pick the room in "IFeel room sensor"
 (chosen automatically when only one is offered) and switch "IFeel control" on. The choice and the switch are restored
 after a restart.

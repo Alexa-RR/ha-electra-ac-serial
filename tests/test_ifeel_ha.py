@@ -21,7 +21,7 @@ SWITCH = "switch.ac_modbus_ifeel_control"
 STATUS = "sensor.ac_modbus_ifeel_control_status"
 SELECT = "select.ac_modbus_ifeel_room_sensor"
 BEDROOM = "sensor.bedroom"
-OPTIONS = {"scan_interval": 10, "ifeel_sensors": [BEDROOM]}
+OPTIONS = {"scan_interval": 10, "ifeel_enabled": True, "ifeel_sensors": [BEDROOM]}
 
 
 @pytest.fixture(autouse=True)
@@ -44,9 +44,9 @@ def bedroom(hass, value="25.2", unit="°C"):
     hass.states.async_set(BEDROOM, value, {"unit_of_measurement": unit, "device_class": "temperature", "friendly_name": "Bedroom"})
 
 
-async def add_entry(hass, sim, options=None):
+async def add_entry(hass, sim, options=None, minor_version=2):
     entry = MockConfigEntry(
-        domain=DOMAIN, title="AC Modbus", data=entry_data(sim), options=options or OPTIONS
+        domain=DOMAIN, title="AC Modbus", data=entry_data(sim), options=options or OPTIONS, minor_version=minor_version
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -106,7 +106,7 @@ async def test_fahrenheit_sensor_is_converted(hass, entry, sim):
 
 
 async def test_refused_without_a_room_sensor(hass, sim, _defaults):
-    entry = await add_entry(hass, sim, {"scan_interval": 10, "ifeel_sensors": []})
+    entry = await add_entry(hass, sim, {"scan_interval": 10, "ifeel_enabled": True, "ifeel_sensors": []})
     with pytest.raises(HomeAssistantError, match="room sensor"):
         await switch(hass, "turn_on")
     assert state(hass, SWITCH).state == STATE_OFF and sim.writes == []
@@ -189,7 +189,7 @@ async def test_removing_the_chosen_sensor_from_the_options_stops(hass, sim, _def
     bedroom(hass)
     entry = await add_entry(hass, sim)
     await switch(hass, "turn_on")
-    hass.config_entries.async_update_entry(entry, options={"scan_interval": 10, "ifeel_sensors": []})
+    hass.config_entries.async_update_entry(entry, options={"scan_interval": 10, "ifeel_enabled": True, "ifeel_sensors": []})
     await hass.async_block_till_done()
     assert state(hass, SWITCH).state == STATE_OFF
     assert state(hass, STATUS).state == "stopped_sensor_removed"
@@ -197,10 +197,41 @@ async def test_removing_the_chosen_sensor_from_the_options_stops(hass, sim, _def
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_switching_ifeel_control_off_in_the_options_hands_back_and_removes_its_entities(hass, sim, _defaults):
+    from homeassistant.helpers import entity_registry as er
+
+    bedroom(hass)
+    entry = await add_entry(hass, sim)
+    await switch(hass, "turn_on")
+    hass.config_entries.async_update_entry(entry, options={**OPTIONS, "ifeel_enabled": False})
+    await hass.async_block_till_done()
+    assert ifeel_writes(sim)[-1] == (0x3306, [0])  # handed back to the unit's own sensor
+    registry = er.async_get(hass)
+    for entity_id in (SWITCH, STATUS, SELECT):
+        assert hass.states.get(entity_id) is None and registry.async_get(entity_id) is None
+    assert not entry.runtime_data.ifeel.enabled
+    # switched on again: the entities come back, IFeel control itself stays off until switched on
+    n = len(sim.writes)
+    hass.config_entries.async_update_entry(entry, options=OPTIONS)
+    await hass.async_block_till_done()
+    assert state(hass, SWITCH).state == STATE_OFF and state(hass, SELECT).state == "Bedroom"
+    assert sim.writes[n:] == []
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(("sensors", "enabled"), [([BEDROOM], True), ([], False)])
+async def test_entries_from_before_the_switch_are_migrated(hass, sim, _defaults, sensors, enabled):
+    bedroom(hass)
+    entry = await add_entry(hass, sim, {"scan_interval": 10, "ifeel_sensors": sensors}, minor_version=1)
+    assert entry.minor_version == 2 and entry.options["ifeel_enabled"] is enabled  # on where it could be used
+    assert (hass.states.get(SWITCH) is not None) is enabled
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_select_changes_the_sensor(hass, sim, _defaults):
     bedroom(hass, "25.2")
     hass.states.async_set("sensor.living", "23.0", {"unit_of_measurement": "°C", "friendly_name": "Living room"})
-    entry = await add_entry(hass, sim, {"scan_interval": 10, "ifeel_sensors": [BEDROOM, "sensor.living"]})
+    entry = await add_entry(hass, sim, {"scan_interval": 10, "ifeel_enabled": True, "ifeel_sensors": [BEDROOM, "sensor.living"]})
     assert state(hass, SELECT).state == "unknown"  # two sensors offered: none chosen yet
     await hass.services.async_call("select", "select_option", {"entity_id": SELECT, "option": "Living room"}, blocking=True)
     assert state(hass, SELECT).state == "Living room"

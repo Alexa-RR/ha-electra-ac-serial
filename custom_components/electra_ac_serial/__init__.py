@@ -27,9 +27,19 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_SCAN_INTERVAL, CONTROL_UNIT_ID, DEFAULT_SCAN_INTERVAL, DOMAIN, INTERNAL_UNIT_ID
-from .coordinator import ElectraCoordinator
+from .const import (
+    CONF_IFEEL_ENABLED,
+    CONF_IFEEL_SENSORS,
+    CONF_SCAN_INTERVAL,
+    CONTROL_UNIT_ID,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    IFEEL_ENTITY_KEYS,
+    INTERNAL_UNIT_ID,
+)
+from .coordinator import ElectraCoordinator, ifeel_enabled
 from .modbus import ModbusClient, link_params
 
 PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT]
@@ -40,6 +50,17 @@ type ElectraConfigEntry = ConfigEntry[ElectraCoordinator]
 def connection_key(data: Mapping[str, Any]) -> tuple:
     """What identifies the link, to tell a connection change from an options change on reload."""
     return (link_params(data).endpoint, tuple(sorted(data.items())))
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ElectraConfigEntry) -> bool:
+    """1.1 -> 1.2: IFeel control became an on/off setting. Keep it on where it could be used (room sensors were
+    offered for it); without any sensor it could not be switched on, so it is off and its entities go away."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = {**entry.options, CONF_IFEEL_ENABLED: bool(entry.options.get(CONF_IFEEL_SENSORS))}
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ElectraConfigEntry) -> bool:
@@ -64,6 +85,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ElectraConfigEntry) -> b
     await coordinator.async_config_entry_first_refresh()
     await coordinator.async_read_identity()  # for the device info: before the entities are added
     entry.runtime_data = coordinator
+    if not coordinator.ifeel_enabled:
+        _remove_ifeel_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_setup_ifeel()
 
@@ -91,4 +114,16 @@ async def _async_entry_updated(hass: HomeAssistant, entry: ElectraConfigEntry) -
     connection (reconfigure) hands back first, through the old connection."""
     coordinator = entry.runtime_data
     coordinator.keep_ifeel_on_unload = coordinator.connection == connection_key(entry.data)
+    if coordinator.ifeel_enabled and not ifeel_enabled(entry.options):
+        # IFeel control switched off in the options: hand IFeel back to the unit now (switch off, saved)
+        await coordinator.async_ifeel_disable()
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _remove_ifeel_entities(hass: HomeAssistant, entry: ElectraConfigEntry) -> None:
+    """IFeel control is off: remove its entities left from when it was on (they are not created now)."""
+    registry = er.async_get(hass)
+    for key in IFEEL_ENTITY_KEYS:
+        for platform in PLATFORMS:
+            if entity_id := registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}"):
+                registry.async_remove(entity_id)

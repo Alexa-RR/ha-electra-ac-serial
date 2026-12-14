@@ -28,8 +28,6 @@ FAN_LOW, FAN_MEDIUM, FAN_HIGH, FAN_AUTO, FAN_TURBO, FAN_VERY_LOW = range(6)
 
 MIN_SETPOINT = 16
 MAX_SETPOINT = 30
-DEFAULT_FAN = FAN_MEDIUM
-DEFAULT_SETPOINT = 24
 
 FLAG_ACTIVE = 0x0A
 
@@ -378,9 +376,10 @@ def _plan_climate(status: Status, overrides: Overrides, request: WriteRequest) -
 
     if status.mode == MODE_OFF:
         # Turn on: the unit's own fan/setpoint if valid, unless chosen meanwhile.
-        fan = _first(request.fan, overrides.fan, status.fan, DEFAULT_FAN)
-        setpoint = _first(request.setpoint, overrides.setpoint, status.setpoint, DEFAULT_SETPOINT)
-        assert request.mode is not None
+        fan = _first(request.fan, overrides.fan, status.fan)
+        setpoint = _first(request.setpoint, overrides.setpoint, status.setpoint)
+        _require(fan, setpoint)
+        assert request.mode is not None and fan is not None and setpoint is not None
         return Plan([(REG_MODE, [request.mode, fan, setpoint])], Overrides())
 
     if status.mode == MODE_AUTO and request.mode is None:
@@ -389,14 +388,13 @@ def _plan_climate(status: Status, overrides: Overrides, request: WriteRequest) -
     mode = request.mode if request.mode is not None else status.mode
     fan = request.fan if request.fan is not None else status.fan
     setpoint = request.setpoint if request.setpoint is not None else status.setpoint
-    if fan is None or setpoint is None:
-        fan = _first(fan, DEFAULT_FAN)
-        setpoint = _first(setpoint, DEFAULT_SETPOINT)
-        return Plan([(REG_MODE, [mode, fan, setpoint])])
     if mode == status.mode and fan == status.fan:
-        if setpoint == status.setpoint:
+        # A setpoint alone does not touch the fan, so it can be written even if the unit reports an unknown fan.
+        if setpoint is None or setpoint == status.setpoint:
             return Plan()
         return Plan([(REG_SETPOINT, [setpoint])])
+    _require(fan, setpoint)
+    assert fan is not None and setpoint is not None
     return Plan([(REG_MODE, [mode, fan, setpoint])])
 
 
@@ -412,19 +410,33 @@ def writes_applied(status: Status, writes: list[tuple[int, list[int]]]) -> bool:
     return all(actual[address + i] == value for address, values in writes for i, value in enumerate(values))
 
 
-def _first(*values: int | None) -> int:
-    for value in values:
-        if value is not None:
-            return value
-    raise ValueError("no value")
+class MissingSetting(ValueError):
+    """A write needs a fan speed or setpoint that neither the user chose nor the unit reports (out of range). Nothing
+    is written: sending a default would change a setting the user did not touch."""
+
+    def __init__(self, setting: str) -> None:
+        super().__init__(f"the AC reports no valid {setting}: set the {setting} first")
+        self.setting = setting  # "fan" or "setpoint"
+
+
+def _require(fan: int | None, setpoint: int | None) -> None:
+    if fan is None:
+        raise MissingSetting("fan")
+    if setpoint is None:
+        raise MissingSetting("setpoint")
+
+
+def _first(*values: int | None) -> int | None:
+    return next((value for value in values if value is not None), None)
 
 
 def with_overrides(status: Status, overrides: Overrides) -> Status:
-    """Status as the user should see it: while in Standby, show what was chosen for the next turn-on."""
+    """Status as the user should see it: while in Standby, show what was chosen for the next turn-on (unknown if
+    nothing was chosen and the unit reports no valid value)."""
     if status.mode != MODE_OFF:
         return status
     return replace(
         status,
-        fan=_first(overrides.fan, status.fan, DEFAULT_FAN),
-        setpoint=_first(overrides.setpoint, status.setpoint, DEFAULT_SETPOINT),
+        fan=_first(overrides.fan, status.fan),
+        setpoint=_first(overrides.setpoint, status.setpoint),
     )

@@ -75,15 +75,8 @@ async def test_initial_state(hass, setup, sim):
 async def test_entities_are_diagnostic_and_on_one_device(hass, setup):
     registry = er.async_get(hass)
     entries = er.async_entries_for_config_entry(registry, setup.entry_id)
-    assert len(entries) == 20
-    controls = {
-        CLIMATE,
-        "switch.ac_modbus_shabbat_mode",
-        "switch.ac_modbus_sleep_mode",
-        "switch.ac_modbus_ifeel_control",
-        "select.ac_modbus_ifeel_room_sensor",
-        "sensor.ac_modbus_ifeel_control_status",
-    }
+    assert len(entries) == 17  # IFeel control is off: no switch, select or status sensor for it
+    controls = {CLIMATE, "switch.ac_modbus_shabbat_mode", "switch.ac_modbus_sleep_mode"}
     assert {e.entity_id for e in entries if e.entity_category is None} == controls
     others = [e for e in entries if e.entity_id not in controls]
     assert all(e.entity_category.value == "diagnostic" for e in others)
@@ -328,6 +321,22 @@ async def test_the_unit_in_auto_is_shown_and_setpoint_and_fan_are_refused(hass, 
     assert sim.writes == []
     await hass.services.async_call("climate", "set_hvac_mode", {"entity_id": CLIMATE, "hvac_mode": "cool"}, blocking=True)
     assert state(hass, CLIMATE).state == "cool" and "auto" not in state(hass, CLIMATE).attributes["hvac_modes"]
+
+
+async def test_a_fan_the_unit_reports_out_of_range_is_not_overwritten(hass, setup, sim):
+    from homeassistant.exceptions import ServiceValidationError
+
+    coord = setup.runtime_data
+    sim.set_registers(mode=1, fan=9, setpoint=24)  # Cool, fan out of range
+    await coord.async_refresh()
+    assert state(hass, CLIMATE).attributes["fan_mode"] is None
+    with pytest.raises(ServiceValidationError) as err:  # a mode change would also send a fan speed
+        await hass.services.async_call("climate", "set_hvac_mode", {"entity_id": CLIMATE, "hvac_mode": "heat"}, blocking=True)
+    assert err.value.translation_key == "fan_unknown"
+    assert sim.writes == []
+    # a setpoint alone does not touch the fan
+    await hass.services.async_call("climate", "set_temperature", {"entity_id": CLIMATE, "temperature": 22}, blocking=True)
+    assert [(w.address, w.values) for w in sim.writes] == [(0x3302, [22])]
 
 
 async def test_turn_on_after_auto_does_not_write_auto(hass, setup, sim):
